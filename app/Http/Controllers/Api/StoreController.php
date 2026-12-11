@@ -98,7 +98,7 @@ class StoreController extends Controller
             $fee = $autoShip ? $shipping['shipping_estimate'] : 0;
 
             $o = Order::create([
-                'code' => 'TMP' . uniqid(),
+                'code' => Order::newCode('online'),
                 'status' => ($kirim && !$autoShip) ? 'menunggu_ongkir' : 'menunggu_bayar',
                 'customer_name' => $d['name'], 'phone' => $d['phone'], 'delivery_method' => $d['delivery'],
                 'address' => $kirim ? $d['address'] : null, 'city' => $kirim ? $d['city'] : null,
@@ -106,7 +106,6 @@ class StoreController extends Controller
                 'shipping_fee' => $fee, 'total' => $sub - $discount + $fee,
                 'voucher_code' => $voucherCode, 'discount' => $discount,
             ] + $shipping);
-            $o->update(['code' => 'SV-' . (1000 + $o->id)]);
             $o->items()->createMany($items);
             return $o->fresh('items');
         });
@@ -150,7 +149,8 @@ class StoreController extends Controller
         ]);
         $subtotal = $this->subtotalFor($d['lines']);
 
-        return Voucher::where('is_active', true)->get()
+        // Voucher khusus (is_public = false) tidak ditampilkan; hanya bisa dipakai lewat input kode
+        return Voucher::where('is_active', true)->where('is_public', true)->get()
             ->filter(fn ($v) => $v->unusable('online') === null)
             ->map(function ($v) use ($subtotal) {
                 $short = $v->min_spend - $subtotal;

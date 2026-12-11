@@ -13,11 +13,14 @@ Route::post('/masuk', [StaffAuthController::class, 'login'])->middleware('thrott
 Route::post('/keluar', [StaffAuthController::class, 'logout']);
 
 Route::view('/admin', 'admin')->middleware(EnsureRole::class . ':admin');
-Route::view('/kasir', 'kasir')->middleware(EnsureRole::class . ':admin,kasir');
+Route::view('/kasir', 'kasir')->middleware(EnsureRole::class . ':kasir');
 
 Route::prefix('staff')->group(function () {
     Route::middleware(EnsureRole::class . ':admin,kasir')->group(function () {
         Route::get('products', [StaffController::class, 'products']);
+    });
+    // Transaksi kasir hanya untuk akun kasir, supaya nama petugas yang tercatat benar
+    Route::middleware(EnsureRole::class . ':kasir')->group(function () {
         Route::post('pos', [StaffController::class, 'pos']);
         Route::post('pos/voucher', [StaffController::class, 'posVoucher']);
     });
@@ -35,6 +38,7 @@ Route::prefix('staff')->group(function () {
         Route::post('vouchers/{voucher}/toggle', [StaffController::class, 'toggleVoucher']);
         Route::delete('vouchers/{voucher}', [StaffController::class, 'deleteVoucher']);
         Route::post('variants/{variant}/stock', [StaffController::class, 'stock']);
+        Route::post('variants/{variant}/photo', [StaffController::class, 'uploadVariantPhoto']);
         Route::get('report', [StaffController::class, 'report']);
         Route::post('products/{product}/photos', [StaffController::class, 'uploadPhotos']);
         Route::delete('photos/{photo}', [StaffController::class, 'deletePhoto']);

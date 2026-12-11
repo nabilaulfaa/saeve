@@ -72,11 +72,19 @@ class StaffController extends Controller
             'verified' => (bool) $o->payment_verified, 'payment' => $o->payment_method,
             'cash' => $o->cash_received, 'change' => $o->change_amount, 'cashier' => $o->cashier,
             'createdAt' => $o->created_at->toIso8601String(),
+            'paidAt' => $o->paid_at?->toIso8601String(),
             'items' => $o->items->map(fn ($i) => [
                 'productName' => $i->product_name, 'color' => $i->color, 'size' => $i->size,
                 'qty' => $i->qty, 'unitPrice' => $i->unit_price, 'stock' => $stock[$i->variant_id] ?? 0,
             ])->values(),
         ];
+    }
+
+    /* Dua nama tipe/warna dianggap sama kalau hanya beda huruf besar/kecil atau spasi di pinggir. */
+    private function sameColor(?string $a, ?string $b): bool
+    {
+        $a = mb_strtolower(trim((string) $a));
+        return $a !== '' && $a === mb_strtolower(trim((string) $b));
     }
 
     /* Bentuk JSON produk (varian + foto) untuk frontend. */
@@ -90,11 +98,17 @@ class StaffController extends Controller
             'swatch' => $p->swatch,
             'photos' => $p->photos->map(fn ($photo) => [
                 'id' => $photo->id,
+                'color' => $photo->color,
                 'url' => Storage::disk('public')->url($photo->path),
             ])->values(),
-            'variants' => $p->variants->map(fn ($v) => [
-                'id' => $v->id, 'color' => $v->color, 'size' => $v->size, 'stock' => $v->stock,
-            ])->values(),
+            'variants' => $p->variants->map(function ($v) use ($p) {
+                $photo = $p->photos->first(fn ($ph) => $this->sameColor($ph->color, $v->color));
+
+                return [
+                    'id' => $v->id, 'color' => $v->color, 'size' => $v->size, 'stock' => $v->stock,
+                    'photo' => $photo ? ['id' => $photo->id, 'url' => Storage::disk('public')->url($photo->path)] : null,
+                ];
+            })->values(),
         ];
     }
 
@@ -349,7 +363,14 @@ class StaffController extends Controller
                     'stock' => $v['stock'],
                 ];
                 if (!empty($v['id'])) {
+                    $oldColor = $own[$v['id']]->color;
                     $own[$v['id']]->update($values);
+                    // Tipe diganti nama: foto tipe itu ikut pindah ke nama baru
+                    if (!$this->sameColor($oldColor, $values['color'])) {
+                        $p->photos()->get()
+                            ->filter(fn ($ph) => $this->sameColor($ph->color, $oldColor))
+                            ->each(fn ($ph) => $ph->update(['color' => $values['color']]));
+                    }
                 } else {
                     $p->variants()->create($values);
                 }
@@ -358,7 +379,19 @@ class StaffController extends Controller
             // Hapus varian yang dibuang di form. Riwayat pesanan tetap aman karena
             // order_items menyimpan salinan nama produk, warna, dan ukuran.
             if ($deleteIds) {
+                $removedColors = $p->variants->whereIn('id', $deleteIds)->pluck('color');
                 $p->variants()->whereIn('id', $deleteIds)->delete();
+
+                // Foto sebuah tipe dihapus hanya kalau tak ada lagi varian (mis. ukuran lain) dengan tipe yang sama
+                $remaining = $p->variants()->pluck('color');
+                foreach ($p->photos()->get() as $photo) {
+                    $gone = $removedColors->contains(fn ($col) => $this->sameColor($col, $photo->color));
+                    $still = $remaining->contains(fn ($col) => $this->sameColor($col, $photo->color));
+                    if ($gone && !$still) {
+                        Storage::disk('public')->delete($photo->path);
+                        $photo->delete();
+                    }
+                }
             }
 
             return $this->pj($p->fresh(['variants', 'photos']));
@@ -419,7 +452,8 @@ class StaffController extends Controller
             $p = Product::with('photos')->lockForUpdate()->findOrFail($product->id);
             $files = $r->file('photos');
 
-            if ($p->photos->count() + count($files) > self::PHOTO_LIMIT) {
+            $general = $p->photos->filter(fn ($ph) => trim((string) $ph->color) === '');
+            if ($general->count() + count($files) > self::PHOTO_LIMIT) {
                 $this->fail('Maksimal ' . self::PHOTO_LIMIT . ' foto per produk.');
             }
 
@@ -433,6 +467,44 @@ class StaffController extends Controller
 
             return $this->pj($p->fresh(['variants', 'photos']));
         });
+    }
+
+    /* Unggah foto untuk satu tipe. Foto disimpan dengan nama tipe di kolom color (kolom yang sama dipakai halaman Warna Foto).
+       Satu tipe satu foto: foto lama otomatis diganti. Varian beda ukuran dengan tipe sama memakai foto yang sama. */
+    public function uploadVariantPhoto(Request $r, ProductVariant $variant)
+    {
+        $r->validate([
+            'photo' => 'required|file|mimes:jpg,jpeg,png,webp|max:5120',
+        ], [
+            'photo.mimes' => 'Format foto harus JPG, PNG, atau WEBP.',
+            'photo.max' => 'Ukuran foto maksimal 5 MB.',
+            'photo.uploaded' => 'Foto gagal diunggah. Periksa ukuran fotonya.',
+        ]);
+
+        $oldPaths = [];
+
+        $result = DB::transaction(function () use ($r, $variant, &$oldPaths) {
+            $p = Product::lockForUpdate()->findOrFail($variant->product_id);
+
+            // Foto lama untuk tipe yang sama (di produk ini) diganti
+            $old = $p->photos()->get()->filter(fn ($ph) => $this->sameColor($ph->color, $variant->color));
+            $oldPaths = $old->pluck('path')->all();
+            ProductPhoto::whereIn('id', $old->pluck('id'))->delete();
+
+            $photo = new ProductPhoto();
+            $photo->product_id = $p->id;
+            $photo->color = trim($variant->color);
+            $photo->path = $r->file('photo')->store('products', 'public');
+            $photo->position = (int) ProductPhoto::where('product_id', $p->id)->max('position') + 1;
+            $photo->save();
+
+            return $this->pj($p->fresh(['variants', 'photos']));
+        });
+
+        // File lama dihapus setelah data baru berhasil tersimpan
+        foreach ($oldPaths as $path) Storage::disk('public')->delete($path);
+
+        return $result;
     }
 
     public function deletePhoto(ProductPhoto $photo)
@@ -456,7 +528,7 @@ class StaffController extends Controller
             'minSpend' => $v->min_spend, 'channel' => $v->channel,
             'startsAt' => $v->starts_at?->format('Y-m-d'), 'endsAt' => $v->ends_at?->format('Y-m-d'),
             'usageLimit' => $v->usage_limit, 'used' => $v->used_count,
-            'active' => (bool) $v->is_active, 'state' => $v->state(),
+            'active' => (bool) $v->is_active, 'public' => (bool) $v->is_public, 'state' => $v->state(),
         ];
     }
 
@@ -474,6 +546,7 @@ class StaffController extends Controller
             'ends_at' => 'nullable|date|after_or_equal:starts_at',
             'usage_limit' => 'nullable|integer|min:1|max:1000000',
             'is_active' => 'required|boolean',
+            'is_public' => 'required|boolean',
         ], [
             'code.regex' => 'Kode voucher 3-30 karakter: huruf, angka, minus, atau garis bawah.',
             'code.unique' => 'Kode voucher sudah dipakai.',
@@ -659,7 +732,7 @@ class StaffController extends Controller
             if ($d['pay'] === 'tunai' && $cash < $total) $this->fail('Uang tunai kurang.');
 
             $o = Order::create([
-                'code' => 'TMP' . uniqid(), 'channel' => 'pos', 'status' => 'selesai',
+                'code' => Order::newCode('pos'), 'channel' => 'pos', 'status' => 'selesai',
                 'customer_name' => 'Pelanggan toko', 'phone' => '', 'delivery_method' => 'pickup',
                 'subtotal' => $subtotal, 'total' => $total, 'payment_method' => $d['pay'],
                 'voucher_code' => $voucherCode, 'discount' => $discount,
@@ -668,8 +741,6 @@ class StaffController extends Controller
                 'payment_verified' => true, 'paid_at' => now(), 'stock_deducted' => true,
             ]);
 
-            // Kode final POS-0001 dibuat dari id (kode sementara dipakai karena id baru ada setelah insert)
-            $o->update(['code' => 'POS-' . str_pad((string) $o->id, 4, '0', STR_PAD_LEFT)]);
             $o->items()->createMany($items);
 
             return $o->fresh('items');

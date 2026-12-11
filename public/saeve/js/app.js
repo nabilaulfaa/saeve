@@ -11,6 +11,12 @@ const CATALOG_PDF_URL = '/saeve/SAEVE-Catalog-2026.pdf';
 const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 const CATALOG_CATEGORIES = ['semua', ...PRODUCT_CATEGORIES];
+/* Nama kolom varian di tampilan: kolom pertama selalu "Tipe"; kolom kedua "Ukuran" untuk cincin, "Varian" untuk produk lain.
+ * (Di database tetap kolom color = tipe, size = varian/ukuran.) */
+function variantAxisLabel(category) {
+  return /cincin|ring/i.test(String(category || '')) ? 'Ukuran' : 'Varian';
+}
+
 /* Alamat toko, tampil di struk pesanan "Ambil di toko" */
 const STORE_ADDRESS = 'Perum Villa Asri Blok B4 Sukowidi No. 1, Lingkungan Sukowidi, Klatak, Kalipuro, Banyuwangi, Jawa Timur 68421';
 
@@ -135,7 +141,7 @@ function whatsappLink(number, text) {
 function pageHeader(eyebrow, title, subtitle) {
   return `
     <div class="hd">
-      ${eyebrow ? `<div class="eb">${eyebrow}</div>` : ''}
+      ${eyebrow ? `<div class="eb${eyebrow === 'SAEVÉ' ? ' brand' : ''}">${eyebrow}</div>` : ''}
       <h1>${title}</h1>
       <div class="rule"></div>
       ${subtitle ? `<p class="sub">${subtitle}</p>` : ''}
@@ -149,9 +155,23 @@ function stockTag(product) {
   return '';
 }
 
-/* Kartu produk: pakai foto pertama dari admin; kalau belum ada, huruf pertama nama produk */
+/* Tampilan "belum ada foto". Gaya dibuat inline supaya tidak perlu ubah style.css. */
+function noImageHtml(compact) {
+  return `<div class="no-img" role="img" aria-label="Foto belum tersedia" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;${compact ? 'aspect-ratio:1/1;' : 'min-height:320px;aspect-ratio:6/5;'}background:#ece3d3;color:#9a8d78;border-radius:4px;font-size:.85rem;letter-spacing:.08em;text-transform:uppercase;text-align:center">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 9"/></svg>
+    <span>Foto belum tersedia</span>
+  </div>`;
+}
+
+/* Sampul produk: foto umum (tanpa warna) lebih dulu; kalau tidak ada, foto pertama yang ada. */
+function coverPhoto(product) {
+  const photos = product.photos || [];
+  return photos.find((photo) => !photo.color) || photos[0];
+}
+
+/* Kartu produk: pakai sampul dari admin; kalau belum ada, huruf pertama nama produk */
 function productCard(product) {
-  const cover = (product.photos || [])[0];
+  const cover = coverPhoto(product);
   return `
     <a class="card" href="#/produk/${product.id}">
       <div class="ph" style="--c:${product.color}">${cover
@@ -171,7 +191,7 @@ function galleryHtml() {
   const auto = API.getProducts('semua')
     .filter((product) => (product.photos || []).length)
     .slice(0, 9)
-    .map((product) => ({ src: product.photos[0].url, id: product.id, name: product.name }));
+    .map((product) => ({ src: coverPhoto(product).url, id: product.id, name: product.name }));
   const items = GALLERY_PHOTOS.length ? GALLERY_PHOTOS.map((src) => ({ src })) : auto;
 
   const cards = items.length
@@ -333,6 +353,11 @@ function ensureVoucherSheet() {
         <h2>Voucher</h2>
         <button type="button" class="vm-x" aria-label="Tutup">${CLOSE_ICON}</button>
       </header>
+      <form class="vm-code" id="vmCodeForm" autocomplete="off">
+        <input id="vmCode" type="text" maxlength="30" placeholder="Punya kode voucher? Masukkan di sini">
+        <button type="submit" class="btn pri">Terapkan</button>
+      </form>
+      <p class="vm-err" id="vmErr" role="alert"></p>
       <div class="vm-list" id="vmList"></div>
     </div>`;
   document.body.appendChild(sheet);
@@ -392,6 +417,31 @@ async function openVoucherSheet(onPick, selectedCode) {
   const sheet = ensureVoucherSheet();
   const list = $('#vmList');
 
+  const codeForm = $('#vmCodeForm');
+  const codeInput = $('#vmCode');
+  const errorBox = $('#vmErr');
+  errorBox.textContent = '';
+  codeInput.value = '';
+
+  // Voucher khusus: hanya bisa dipakai dengan mengetik kodenya. Pesan error tampil di dalam lembar ini
+  // (toast biasa tertutup lembar), jadi pembeli selalu melihat alasannya.
+  codeForm.onsubmit = async (event) => {
+    event.preventDefault();
+    const code = codeInput.value.trim();
+    if (!code) {
+      errorBox.textContent = 'Masukkan kode voucher.';
+      return;
+    }
+
+    errorBox.textContent = '';
+    try {
+      await onPick(code);
+      closeVoucherSheet();
+    } catch (error) {
+      errorBox.textContent = error.message;
+    }
+  };
+
   list.innerHTML = '<p class="sub center">Memuat voucher…</p>';
   list.onclick = null;
   document.body.classList.add('lock');
@@ -417,55 +467,26 @@ async function openVoucherSheet(onPick, selectedCode) {
     if (!button) return;
 
     button.disabled = true;
+    errorBox.textContent = '';
     try {
       await onPick(button.dataset.vc);
       closeVoucherSheet();
     } catch (error) {
-      showToast(error.message);
+      errorBox.textContent = error.message;
       button.disabled = false;
     }
   };
 }
 
 
-/* ===== Halaman (view) =====
- * Setiap view mengembalikan string HTML. Event dipasang terpisah di bind().
- */
+/* Bagian Gallery dan Kontak di bawah daftar koleksi (tujuan menu Gallery / Kontak) */
+function homeSections() {
+  const waMessage = 'Halo, saya tertarik dengan katalog produk SAEVÉ dan ingin bertanya lebih lanjut.';
 
-const views = {
-  /* ---- Beranda: pratinjau katalog PDF, galeri, kontak ---- */
-  home() {
-    const waMessage = 'Halo, saya tertarik dengan katalog produk SAEVÉ dan ingin bertanya lebih lanjut.';
-
-    return pageHeader('', 'SAEVÉ Catalog', 'Jelajahi seluruh koleksi kami dalam satu halaman.') + `
-      <div id="viewer">
-      <div class="frame" id="pbox">
-        <div class="pwrap"><canvas id="pdf"></canvas></div>
-      </div>
-
-      <a class="btn dl" href="${CATALOG_PDF_URL}" download>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg>
-        Unduh katalog (PDF)
-      </a>
-
-      <div class="ctl">
-        <button id="pprev" aria-label="Sebelumnya">‹</button>
-        <span id="pgn">Hal. 1 / –</span>
-        <button id="pnext" aria-label="Berikutnya">›</button>
-        <i></i>
-        <button id="pzo" aria-label="Perkecil">−</button>
-        <span id="zm">100%</span>
-        <button id="pzi" aria-label="Perbesar">+</button>
-        <i></i>
-        <button id="pfs" aria-label="Layar penuh">⛶</button>
-      </div>
-      </div>
-
-      <p class="sub center hint">Gunakan panah untuk membaca antar halaman, atau unduh berkas lengkapnya ke perangkat Anda.</p>
-
+  return `
       <section class="gallery" id="gallery">
         <div class="hd">
-          <div class="eb">SAEVÉ</div>
+          <div class="eb brand">SAEVÉ</div>
           <h2>Gallery</h2>
           <div class="rule"></div>
         </div>
@@ -485,21 +506,38 @@ const views = {
             </a>`).join('')}
         </div>
       </section>`;
+}
+
+/* ===== Halaman (view) =====
+ * Setiap view mengembalikan string HTML. Event dipasang terpisah di bind().
+ */
+
+const views = {
+  /* ---- Beranda = halaman Koleksi (semua produk) ---- */
+  home() {
+    return views.koleksi([]);
   },
 
-  /* ---- Daftar produk per kategori ---- */
+  /* ---- Koleksi per kategori, lalu Gallery dan Kontak ---- */
   koleksi(params) {
     const category = params[0] || 'semua';
     const pills = CATALOG_CATEGORIES.map((c) => `
       <a class="pill ${c === category ? 'on' : ''}" href="#/koleksi/${c}">${categoryLabel(c)}</a>
     `).join('');
+
     const cards = API.getProducts(category).map(productCard).join('')
       || '<p class="sub">Produk tidak ditemukan.</p>';
 
     return `<div class="page-koleksi">` + pageHeader('SAEVÉ', 'Koleksi', 'Perhiasan handmade dengan manik kristal dan rantai rose gold.') + `
       <div class="pills">${pills}</div>
       <div class="grid">${cards}</div>
-      </div>`;
+      </div>
+      ${homeSections()}
+
+      <a class="fab fab-cat" href="${CATALOG_PDF_URL}" download>
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg></span>
+        <span>Unduh Katalog</span>
+      </a>`;
   },
 
   /* ---- Detail produk ---- */
@@ -519,11 +557,12 @@ const views = {
       <div class="pd-gal">
         <div class="pd-img">${photos[0]
           ? `<img id="pimg" src="${escapeHtml(photos[0].url)}" alt="${escapeHtml(product.name)}">`
-          : ''}</div>
+          : noImageHtml()}</div>
         <div class="pd-thumbs" id="pthumbs"></div>
       </div>`;
 
     return `
+      <button type="button" class="pd-back" id="pback"><span aria-hidden="true">‹</span> Kembali</button>
       <div class="pd" id="pd" data-id="${product.id}">
         ${gallery}
         <div class="pd-info">
@@ -533,11 +572,11 @@ const views = {
           <p class="pd-desc">${escapeHtml(product.description)}</p>
           <p class="pd-mat">Bahan: ${escapeHtml(product.material)}</p>
 
-          <div class="pd-lbl">Warna</div>
+          <div class="pd-lbl">Tipe</div>
           <div class="pd-sw">${swatches}</div>
           <div class="pd-cn" id="pcn"></div>
 
-          ${hasSizes ? '<div class="pd-lbl">Ukuran</div><div class="pd-sizes" id="psz"></div>' : ''}
+          ${hasSizes ? `<div class="pd-lbl">${variantAxisLabel(product.category)}</div><div class="pd-sizes" id="psz"></div>` : ''}
 
           <div class="pd-qty">
             <div class="qty">
@@ -679,7 +718,7 @@ const views = {
   pesanan() {
     return pageHeader('Pesanan', 'Cek pesanan', 'Masukkan nomor pesanan dan nomor telepon saat checkout.') + `
       <form id="tf" class="box form-narrow">
-        <div class="fl">Nomor pesanan<input name="code" placeholder="SV-1001"></div>
+        <div class="fl">Nomor pesanan<input name="code" placeholder="WEB-101226-001"></div>
         <div class="fl">Nomor telepon<input name="tel"></div>
         <div class="err" id="er"></div>
         <button class="btn pri">CEK STATUS</button>
@@ -796,6 +835,12 @@ function bindProduct() {
   const root = $('#pd');
   if (!root) return;
 
+  // Tombol kembali: ke halaman sebelumnya (koleksi dengan filternya), atau ke beranda kalau tidak ada
+  $('#pback').onclick = () => {
+    if (history.length > 1) history.back();
+    else location.hash = '#/';
+  };
+
   const product = API.getProduct(root.dataset.id);
   const variants = product.variants;
   let color = (variants.find((variant) => variant.stock > 0) || variants[0]).color;
@@ -805,29 +850,45 @@ function bindProduct() {
   const optionsOf = (name) => variants.filter((variant) => variant.color === name);
   const current = () => optionsOf(color).find((variant) => (variant.size || null) === (size || null));
 
-  /* Foto ikut warna: foto yang punya field `color` sama dengan warna terpilih tampil lebih dulu,
-   * diikuti foto umum (tanpa color). Kalau belum ada foto yang diberi warna, semua foto tampil seperti biasa. */
+  /* Foto ikut tipe. Foto utama = foto tipe terpilih (kalau belum ada: foto umum; kalau tidak ada juga: tampilan "Foto belum tersedia").
+   * Strip di bawahnya = satu foto per tipe yang punya foto; klik foto = pilih tipe itu.
+   * Foto tambahan (foto ke-2 dst. milik tipe ini, dan foto umum) ikut tampil, tapi hanya mengganti foto utama. */
   const allPhotos = product.photos || [];
-  const sameColor = (photo, name) => String(photo.color || '').toLowerCase() === String(name).toLowerCase();
+  const colorNames = [...new Set(variants.map((variant) => variant.color))];
+  const sameColor = (photo, name) => String(photo.color || '').trim().toLowerCase() === String(name).trim().toLowerCase();
 
   function showPhotos() {
     const own = allPhotos.filter((photo) => sameColor(photo, color));
-    const shared = allPhotos.filter((photo) => !photo.color);
-    const list = own.length ? [...own, ...shared] : (shared.length ? shared : allPhotos);
+    const shared = allPhotos.filter((photo) => !String(photo.color || '').trim());
+    const main = own[0] || shared[0] || null;
 
-    $('.pd-img').innerHTML = list[0]
-      ? `<img id="pimg" src="${escapeHtml(list[0].url)}" alt="${escapeHtml(product.name)}">`
-      : '';
+    $('.pd-img').innerHTML = main
+      ? `<img id="pimg" src="${escapeHtml(main.url)}" alt="${escapeHtml(product.name)}">`
+      : noImageHtml();
+
+    const typeThumbs = colorNames
+      .map((name) => ({ name, photo: allPhotos.find((photo) => sameColor(photo, name)) }))
+      .filter((item) => item.photo);
+    const extras = [...own.slice(1), ...shared];
 
     const thumbs = $('#pthumbs');
-    thumbs.innerHTML = list.length > 1
-      ? list.map((photo, index) => `
-          <button type="button" class="pd-th ${index === 0 ? 'on' : ''}" data-src="${escapeHtml(photo.url)}" aria-label="Foto ${index + 1}"><img src="${escapeHtml(photo.url)}" alt=""></button>`).join('')
+    thumbs.innerHTML = typeThumbs.length + extras.length > 1
+      ? typeThumbs.map((item) => `
+          <button type="button" class="pd-th ${sameColor(item.photo, color) ? 'on' : ''}" data-color="${escapeHtml(item.name)}" aria-label="${escapeHtml(item.name)}" title="${escapeHtml(item.name)}"><img src="${escapeHtml(item.photo.url)}" alt=""></button>`).join('')
+        + extras.map((photo, index) => `
+          <button type="button" class="pd-th" data-src="${escapeHtml(photo.url)}" aria-label="Foto tambahan ${index + 1}"><img src="${escapeHtml(photo.url)}" alt=""></button>`).join('')
       : '';
 
     thumbs.onclick = (event) => {
       const button = event.target.closest('.pd-th');
       if (!button) return;
+      if (button.dataset.color !== undefined) {
+        color = button.dataset.color;
+        qty = 1;
+        refresh();
+        showPhotos();
+        return;
+      }
       $('#pimg').src = button.dataset.src;
       $$('.pd-th').forEach((b) => b.classList.toggle('on', b === button));
     };
@@ -1496,9 +1557,9 @@ document.addEventListener('click', (event) => {
   if (!link) return;
   event.preventDefault();
 
-  const onHome = !location.hash || location.hash === '#/' || location.hash === '#';
-  if (onHome) {
-    document.getElementById(link.dataset.goto)?.scrollIntoView({ behavior: 'smooth' });
+  const target = document.getElementById(link.dataset.goto);
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth' });
   } else {
     pendingScroll = link.dataset.goto;
     location.hash = '#/';

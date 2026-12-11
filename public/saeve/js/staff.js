@@ -154,8 +154,7 @@ const admin = {
   receiptCode: null,      // kode pesanan yang struknya sedang ditampilkan
   shipEditCode: null,     // kode pesanan yang form ongkir manualnya sedang dibuka (pesanan ongkir otomatis)
   form: null,             // form produk yang sedang terbuka (tambah/edit); null = daftar produk
-  photoQueue: [],         // foto yang dipilih tapi belum disimpan: { file, url, color }
-  photoColors: {},        // warna tiap foto yang sudah tersimpan: { idFoto: 'Ruby' }
+  photoQueue: [],         // foto yang dipilih tapi belum disimpan: { file, url }
   vouchers: [],           // daftar voucher (tab Promo)
   voucherForm: emptyVoucherForm(),   // isi form voucher; id null = voucher baru
   report: null,
@@ -164,6 +163,35 @@ const admin = {
   to: toDateInputValue(today),
   channel: 'semua',
 };
+
+/* Ingat tab admin yang terakhir dibuka, supaya refresh tidak kembali ke Pesanan. */
+const ADMIN_TABS = ['orders', 'products', 'promos', 'reports'];
+const TAB_KEY = 'saeve_admin_tab';
+
+function saveAdminTab(tab) {
+  try { sessionStorage.setItem(TAB_KEY, tab); } catch (e) { /* abaikan */ }
+}
+
+function savedAdminTab() {
+  try {
+    const tab = sessionStorage.getItem(TAB_KEY);
+    return ADMIN_TABS.includes(tab) ? tab : 'orders';
+  } catch (e) {
+    return 'orders';
+  }
+}
+
+/* Muat data yang dibutuhkan tab aktif. */
+async function loadAdminTabData() {
+  if (admin.tab === 'products') admin.products = await staffApi('products');
+  if (admin.tab === 'promos') {
+    admin.vouchers = await staffApi('vouchers');
+    admin.voucherForm = emptyVoucherForm();
+  }
+  if (admin.tab === 'orders') admin.orders = await staffApi('orders');
+  if (admin.tab === 'reports') admin.report = await loadReport();
+}
+
 
 /* Pilihan pada dropdown status (urutan sesuai Figma). */
 const ADMIN_STATUS_OPTIONS = [
@@ -304,7 +332,7 @@ function orderRowHtml(order, { action, selectedCode, showDate = false }) {
         <span class="orow-total">${formatRupiah(order.total)}</span>
       </span>
       <span class="orow-line">
-        <span class="orow-name">${escapeHtml(orderLabel(order))}</span>
+        <span class="orow-name">${escapeHtml(orderLabel(order))}${order.channel === 'pos' && order.cashier ? ': ' + escapeHtml(order.cashier) : ''}</span>
         <span class="orow-st ${ACTION_STATUSES.includes(order.status) ? 'act' : ''}">${STATUS_LABELS[order.status] || order.status}</span>
       </span>
       ${showDate ? `<span class="orow-date">${formatDateTime(order.createdAt)}</span>` : ''}
@@ -396,6 +424,18 @@ function renderOrderDetail(order, { readOnly = false } = {}) {
     })
     .join('');
 
+  // Rincian data pesanan: sumber (website/kasir), waktu, petugas kasir, pembayaran
+  const detailRows = [
+    ['Kode pesanan', escapeHtml(order.code)],
+    ['Sumber', isPos ? 'Kasir' : 'Website'],
+    ['Dibuat', formatFullTime(order.createdAt)],
+    isPos ? ['Petugas kasir', escapeHtml(order.cashier || '-')] : null,
+    ['Dibayar', order.paidAt ? formatFullTime(order.paidAt) : 'Belum dibayar'],
+    ['Metode bayar', order.payment === 'tunai' ? 'Tunai' : 'Transfer'],
+    isPos && order.cash != null ? ['Uang diterima', formatRupiah(order.cash)] : null,
+    isPos && order.cash != null ? ['Kembalian', formatRupiah(order.change ?? 0)] : null,
+  ].filter(Boolean).map(([label, value]) => `<div class="od-row"><dt>${label}</dt><dd>${value}</dd></div>`).join('');
+
   // Tampilan tab Laporan: pembayaran & status hanya dibaca. Kasir menampilkan uang diterima & kembalian.
   const cashLine = isPos && order.cash != null
     ? `<p class="od-hint">Tunai ${formatRupiah(order.cash)} · Kembalian ${formatRupiah(order.change ?? 0)}</p>`
@@ -404,7 +444,6 @@ function renderOrderDetail(order, { readOnly = false } = {}) {
       <div class="od-ctl od-pay">
         <span class="od-paytxt">Pembayaran : ${order.verified ? 'Terverifikasi' : 'Belum Terverifikasi'}</span><span></span>
       </div>
-      ${cashLine}
       <div class="od-ctl od-pay">
         <span class="od-paytxt">Status : ${STATUS_LABELS[order.status] || order.status}</span><span></span>
       </div>`;
@@ -427,6 +466,11 @@ function renderOrderDetail(order, { readOnly = false } = {}) {
           ? `<div class="od-v">Dibeli langsung di toko</div>${order.cashier ? `<div class="od-m">Dilayani kasir ${escapeHtml(order.cashier)}</div>` : ''}`
           : `<div class="od-v">${address}</div>
         ${isDelivery ? '' : '<div class="od-m">Pelanggan mengambil sendiri. Hubungi lewat WhatsApp kalau pesanan sudah siap.</div>'}`}
+      </div>
+
+      <div class="od-blk">
+        <div class="od-k">Rincian pesanan</div>
+        <dl class="od-dl">${detailRows}</dl>
       </div>
 
       <div class="od-items">${itemRows}</div>
@@ -457,8 +501,113 @@ function renderOrderDetail(order, { readOnly = false } = {}) {
 
 /* ---- Tab: Produk & stok ---- */
 const PHOTO_LIMIT = 6;
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+const PHOTO_MAX_BYTES = 5 * 1024 * 1024;          // batas server, berlaku untuk foto SESUDAH dikecilkan
+const PHOTO_INPUT_MAX_BYTES = 40 * 1024 * 1024;  // foto asli yang masih mau diproses browser
+const PHOTO_TARGET_BYTES = 1.2 * 1024 * 1024;    // sasaran ukuran hasil kompres
+const PHOTO_MAX_EDGE = 1600;                     // sisi terpanjang (px)
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+/* Muat foto jadi gambar yang siap digambar ke canvas (orientasi EXIF HP ikut dibetulkan). */
+async function decodePhoto(file) {
+  if (window.createImageBitmap) {
+    try {
+      return await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch (error) { /* lanjut ke cara biasa */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('decode'));
+      image.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+/* Kecilkan foto otomatis supaya di bawah batas upload, tanpa perlu dikompres manual.
+ * Foto yang sudah kecil tidak diubah. Hasil: File baru (WEBP, atau JPEG kalau browser tidak bisa WEBP). */
+async function compressPhoto(file) {
+  if (file.size <= 800 * 1024) return file;
+
+  let source;
+  try {
+    source = await decodePhoto(file);
+  } catch (error) {
+    if (file.size <= PHOTO_MAX_BYTES) return file;
+    throw new Error('Foto tidak bisa dibaca. Coba foto lain.');
+  }
+
+  const width = source.width || source.naturalWidth;
+  const height = source.height || source.naturalHeight;
+  let scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(width, height));
+  let best = null;
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+
+    let type = 'image/webp';
+    let blob = await canvasToBlob(canvas, type, 0.85);
+    if (!blob || blob.type !== 'image/webp') {
+      // Browser tidak bisa menyimpan WEBP: pakai JPEG dengan latar putih
+      type = 'image/jpeg';
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      blob = await canvasToBlob(canvas, type, 0.85);
+    }
+
+    for (const quality of [0.85, 0.75, 0.65, 0.55]) {
+      if (!blob) break;
+      if (blob.size <= PHOTO_TARGET_BYTES) break;
+      blob = await canvasToBlob(canvas, type, quality);
+    }
+
+    if (blob && (!best || blob.size < best.size)) best = blob;
+    if (best && best.size <= PHOTO_TARGET_BYTES) break;
+    scale *= 0.8; // masih terlalu besar: perkecil ukuran pikselnya
+  }
+
+  if (source.close) source.close();
+  if (!best) throw new Error('Foto gagal dikecilkan. Coba foto lain.');
+  if (best.size >= file.size && file.size <= PHOTO_TARGET_BYTES) return file; // hasil tidak lebih kecil: pakai aslinya
+
+  const base = file.name.replace(/\.[^.]+$/, '') || 'foto';
+  return new File([best], base + (best.type === 'image/webp' ? '.webp' : '.jpg'), { type: best.type });
+}
+
+/* Cek format, kecilkan, lalu pastikan hasilnya muat di batas server. Hasil: File siap unggah, atau null (sudah ditoast). */
+async function preparePhoto(file) {
+  if (!PHOTO_TYPES.includes(file.type)) {
+    showToast('Format foto harus JPG, PNG, atau WEBP', 2600);
+    return null;
+  }
+  if (file.size > PHOTO_INPUT_MAX_BYTES) {
+    showToast('Foto terlalu besar (maksimal 40 MB)', 2600);
+    return null;
+  }
+  try {
+    const ready = await compressPhoto(file);
+    if (ready.size > PHOTO_MAX_BYTES) {
+      showToast('Foto masih terlalu besar setelah dikecilkan. Coba foto lain.', 2800);
+      return null;
+    }
+    return ready;
+  } catch (error) {
+    showToast(error.message || 'Foto gagal diproses', 2800);
+    return null;
+  }
+}
 
 const UPLOAD_ICON = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 36V10M12 22L24 10l12 12M10 43h28"/></svg>';
 
@@ -466,78 +615,43 @@ const UPLOAD_ICON = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" 
 function clearPhotoQueue() {
   admin.photoQueue.forEach((item) => URL.revokeObjectURL(item.url));
   admin.photoQueue = [];
+  if (admin.form) admin.form.variants.forEach((variant) => {
+    if (variant.preview) URL.revokeObjectURL(variant.preview);
+    variant.file = null;
+    variant.preview = null;
+  });
 }
 
-/* Foto asli boleh besar (mis. 18-30 MB); di browser dikecilkan dulu sebelum diunggah. */
-const PHOTO_MAX_RAW_BYTES = 60 * 1024 * 1024; // batas foto asli yang masih mau diproses
-const PHOTO_MAX_EDGE = 1600;                  // sisi terpanjang hasil (piksel)
-const PHOTO_QUALITY = 0.85;                   // kualitas JPG hasil (0-1)
+/* Foto yang dipilih untuk satu baris varian (diunggah saat produk disimpan). */
+async function setVariantPhoto(index, original) {
+  const rowBefore = admin.form && admin.form.variants[index];
+  if (!rowBefore || !original) return;
 
-/* Kecilkan & kompres satu foto jadi JPG. Kalau gagal diproses, kembalikan foto aslinya. */
-async function compressPhoto(file) {
-  let bitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch (error) {
-    return file;
-  }
+  const file = await preparePhoto(original);
+  const row = admin.form && admin.form.variants[index];
+  if (!file || !row) return;
 
-  const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-  const width = Math.round(bitmap.width * scale);
-  const height = Math.round(bitmap.height * scale);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  context.fillStyle = '#fff'; // PNG transparan jadi latar putih (JPG tidak punya transparansi)
-  context.fillRect(0, 0, width, height);
-  context.drawImage(bitmap, 0, 0, width, height);
-  if (bitmap.close) bitmap.close();
-
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', PHOTO_QUALITY));
-  if (!blob) return file;
-
-  return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  if (row.preview) URL.revokeObjectURL(row.preview);
+  row.file = file;
+  row.preview = URL.createObjectURL(file);
+  drawAdmin();
 }
 
-let photoBusy = false; // true selama foto sedang dikecilkan, supaya pilihan beruntun tidak bertabrakan
-
-/* Masukkan foto pilihan/seretan ke antrean setelah dicek format, dikecilkan, dan dicek jumlahnya. */
+/* Masukkan foto pilihan/seretan ke antrean setelah dicek format, ukuran, dan jumlahnya. */
 async function queuePhotos(files) {
-  if (!admin.form || photoBusy) return;
+  if (!admin.form) return;
   const product = admin.form.id !== null ? admin.products.find((p) => p.id === admin.form.id) : null;
 
   let room = PHOTO_LIMIT - (product ? (product.photos || []).length : 0) - admin.photoQueue.length;
-  photoBusy = true;
-  if (files.length) showToast('Memproses foto…', 8000);
-
-  try {
-    for (const original of files) {
-      if (!PHOTO_TYPES.includes(original.type)) {
-        showToast('Format foto harus JPG, PNG, atau WEBP', 2600);
-        continue;
-      }
-      if (original.size > PHOTO_MAX_RAW_BYTES) {
-        showToast('Foto terlalu besar (maks. 60 MB)', 2600);
-        continue;
-      }
-      if (room <= 0) {
-        showToast('Maksimal ' + PHOTO_LIMIT + ' foto per produk', 2600);
-        break;
-      }
-
-      const file = await compressPhoto(original);
-      if (file.size > PHOTO_MAX_BYTES) {
-        showToast('Foto masih terlalu besar setelah dikecilkan', 2600);
-        continue;
-      }
-
-      admin.photoQueue.push({ file, url: URL.createObjectURL(file), color: '' });
-      room--;
+  for (const original of files) {
+    if (room <= 0) {
+      showToast('Maksimal ' + PHOTO_LIMIT + ' foto per produk', 2600);
+      break;
     }
-  } finally {
-    photoBusy = false;
+    const file = await preparePhoto(original);
+    if (!file || !admin.form) continue;
+    admin.photoQueue.push({ file, url: URL.createObjectURL(file) });
+    room--;
   }
   drawAdmin();
 }
@@ -546,53 +660,37 @@ function replaceProduct(updated) {
   admin.products = admin.products.map((product) => (product.id === updated.id ? updated : product));
 }
 
-/* ---- Warna foto produk ---- */
+/* Kategori yang dijual toko ini: Gelang, Cincin, Bag Charm. Kategori lain di PRODUCT_CATEGORIES (kalung, anting, dst.) tidak ditawarkan.
+ * Kategori milik produk lama tetap ikut supaya produk itu bisa diedit tanpa kategorinya berubah sendiri. */
+const STAFF_CATEGORY_PATTERN = /gelang|bracelet|cincin|ring|bag/i;
 
-/* Ambil warna tiap foto yang sudah tersimpan. Kalau gagal, daftar dikosongkan (halaman produk tetap jalan). */
-async function loadPhotoColors() {
-  try {
-    admin.photoColors = Object.assign({}, await staffApi('photo-colors'));
-  } catch (error) {
-    admin.photoColors = {};
-  }
+function staffCategories(keep) {
+  const list = PRODUCT_CATEGORIES.filter((category) => STAFF_CATEGORY_PATTERN.test(category + ' ' + categoryLabel(category)));
+  const result = list.length ? list : PRODUCT_CATEGORIES.slice();
+  if (keep && !result.includes(keep)) result.push(keep);
+  return result;
 }
 
-/* Warna-warna varian di form (tanpa duplikat), jadi pilihan di dropdown warna foto. */
-function formColors(form) {
-  return [...new Set(form.variants.map((variant) => String(variant.color).trim()).filter(Boolean))];
+/* Hanya cincin yang punya kolom ukuran. Gelang & bag charm cukup tipe + stok (gelang bisa diatur ukurannya). */
+function isRingCategory(category) {
+  return /cincin|ring/i.test(String(category || '') + ' ' + categoryLabel(category));
 }
 
-/* Isi dropdown warna foto: "Semua warna" (foto umum) + warna varian. */
-function photoColorOptions(colors, selected) {
-  const current = String(selected || '');
-  const list = current && !colors.some((color) => color.toLowerCase() === current.toLowerCase())
-    ? [...colors, current]
-    : colors;
+/* ---- Foto per tipe (varian) ---- */
+const normColor = (value) => String(value ?? '').trim().toLowerCase();
 
-  return '<option value="">Semua warna</option>' + list.map((color) => `
-    <option value="${escapeHtml(color)}" ${color.toLowerCase() === current.toLowerCase() ? 'selected' : ''}>${escapeHtml(color)}</option>
-  `).join('');
+/* Foto khusus satu tipe: foto produk yang kolom color-nya sama dengan tipe (varian) ini. */
+function variantPhotoOf(product, variant) {
+  if (!variant) return null;
+  if (variant.photo) return variant.photo;
+  const key = normColor(variant.color);
+  if (!key) return null;
+  return (product.photos || []).find((photo) => normColor(photo.color) === key) || null;
 }
 
-/* Setelah foto baru terunggah: cocokkan dengan antrean (urutan sama) lalu simpan warnanya. */
-async function assignNewPhotoColors(productId, before, colors) {
-  if (!colors.some(Boolean)) return;
-
-  try {
-    const list = await staffApi('products');
-    const product = list.find((p) => p.id === productId);
-    const fresh = (product ? product.photos || [] : [])
-      .filter((photo) => !before.has(photo.id))
-      .sort((a, b) => a.id - b.id);
-
-    const photos = fresh
-      .map((photo, index) => ({ id: photo.id, color: colors[index] || null }))
-      .filter((row) => row.color);
-
-    if (photos.length) await staffApi('photo-colors', 'POST', { photos });
-  } catch (error) {
-    showToast('Foto tersimpan, tapi warnanya belum bisa disimpan. Atur lewat Edit produk.', 3400);
-  }
+/* Foto umum produk (color kosong): sampul & cadangan untuk tipe yang belum punya foto. */
+function generalPhotos(product) {
+  return (product.photos || []).filter((photo) => normColor(photo.color) === '');
 }
 
 /* ---- Form produk (dipakai untuk Tambah dan Edit) ---- */
@@ -602,13 +700,13 @@ function newProductForm() {
   return {
     id: null,
     name: '',
-    category: PRODUCT_CATEGORIES[0],
+    category: staffCategories()[0],
     price: '',
     weight: '',
     material: '',
     description: '',
     swatch: '#c9a8b8',
-    variants: [{ color: '', size: '', stock: '' }],
+    variants: [{ color: '', size: '', stock: '', file: null, preview: null }],
     removed: [],   // id varian lama yang akan dihapus saat disimpan
   };
 }
@@ -629,6 +727,8 @@ function productToForm(product) {
       color: variant.color || '',
       size: variant.size || '',
       stock: variant.stock ?? 0,
+      file: null,
+      preview: null,
     })),
     removed: [],
   };
@@ -651,38 +751,52 @@ function renderProductForm() {
   const form = admin.form;
   const editing = form.id !== null;
   const product = editing ? admin.products.find((p) => p.id === form.id) : null;
-  const colors = formColors(form);
 
-  const categoryOptions = PRODUCT_CATEGORIES.map((category) => `
+  const categoryOptions = staffCategories(form.category).map((category) => `
     <option value="${category}" ${category === form.category ? 'selected' : ''}>${categoryLabel(category)}</option>
   `).join('');
 
-  const variantRows = form.variants.map((variant, index) => `
-    <div class="pf-vrow">
-      <input class="pf-in" type="text" placeholder="Warna" value="${escapeHtml(variant.color)}" data-vr="${index}" data-vf="color" aria-label="Warna varian ${index + 1}">
-      <input class="pf-in" type="text" placeholder="Ukuran" value="${escapeHtml(variant.size)}" data-vr="${index}" data-vf="size" aria-label="Ukuran varian ${index + 1}">
-      <input class="pf-in" type="number" min="0" placeholder="Jumlah" value="${escapeHtml(variant.stock)}" data-vr="${index}" data-vf="stock" aria-label="Jumlah stok varian ${index + 1}">
+  const ring = isRingCategory(form.category);
+
+  const variantRows = form.variants.map((variant, index) => {
+    const savedVariant = variant.id && product ? product.variants.find((v) => v.id === variant.id) : null;
+    const savedPhoto = savedVariant ? variantPhotoOf(product, savedVariant) : null;
+    const src = variant.preview || (savedPhoto ? savedPhoto.url : '');
+
+    const remove = variant.preview
+      ? `<button type="button" class="vp-x" data-a="vphoto-unq" data-v="${index}" aria-label="Batalkan foto ini">×</button>`
+      : savedPhoto
+        ? `<button type="button" class="vp-x" data-a="photo-del" data-v="${savedPhoto.id}" aria-label="Hapus foto tipe ini">×</button>`
+        : '';
+
+    return `
+    <div class="pf-vrow ${ring ? 'ring' : ''}">
+      <div class="vp">
+        <label class="vp-pick ${src ? 'has' : ''}" title="Foto untuk tipe ini">
+          ${src ? `<img src="${escapeHtml(src)}" alt="">` : '<span aria-hidden="true">+</span>'}
+          <input type="file" accept="image/jpeg,image/png,image/webp" data-vfile="${index}" hidden aria-label="Foto varian ${index + 1}">
+        </label>
+        ${remove}
+      </div>
+      <input class="pf-in" type="text" placeholder="Tipe" value="${escapeHtml(variant.color)}" data-vr="${index}" data-vf="color" aria-label="Tipe varian ${index + 1}" title="Tipe produk, mis. Amethyst, Ruby, atau Bloom">
+      ${ring ? `<input class="pf-in" type="text" placeholder="Ukuran" value="${escapeHtml(variant.size)}" data-vr="${index}" data-vf="size" aria-label="Ukuran ${index + 1}" title="Ukuran cincin, mis. 12 atau 14">` : ''}
+      <input class="pf-in" type="number" min="0" placeholder="Stok" value="${escapeHtml(variant.stock)}" data-vr="${index}" data-vf="stock" aria-label="Jumlah stok varian ${index + 1}">
       ${form.variants.length > 1
         ? `<button type="button" class="pf-x" data-a="variant-del" data-v="${index}" aria-label="Hapus varian ${index + 1}" title="Hapus varian">×</button>`
         : '<span></span>'}
-    </div>`).join('');
+    </div>`;
+  }).join('');
 
-  const saved = (product ? product.photos || [] : []).map((photo) => `
-    <div class="ph-cell">
-      <div class="ph-item">
-        <img src="${escapeHtml(photo.url)}" alt="">
-        <button type="button" class="ph-x" data-a="photo-del" data-v="${photo.id}" aria-label="Hapus foto">×</button>
-      </div>
-      <select class="ph-color" data-pc="${photo.id}" aria-label="Warna foto">${photoColorOptions(colors, admin.photoColors[photo.id] || photo.color)}</select>
+  const saved = (product ? generalPhotos(product) : []).map((photo) => `
+    <div class="ph-item">
+      <img src="${escapeHtml(photo.url)}" alt="">
+      <button type="button" class="ph-x" data-a="photo-del" data-v="${photo.id}" aria-label="Hapus foto">×</button>
     </div>`).join('');
 
   const queued = admin.photoQueue.map((item, index) => `
-    <div class="ph-cell">
-      <div class="ph-item new">
-        <img src="${item.url}" alt="">
-        <button type="button" class="ph-x" data-a="photo-unq" data-v="${index}" aria-label="Batalkan foto ini">×</button>
-      </div>
-      <select class="ph-color" data-qc="${index}" aria-label="Warna foto">${photoColorOptions(colors, item.color)}</select>
+    <div class="ph-item new">
+      <img src="${item.url}" alt="">
+      <button type="button" class="ph-x" data-a="photo-unq" data-v="${index}" aria-label="Batalkan foto ini">×</button>
     </div>`).join('');
 
   return `
@@ -711,23 +825,18 @@ function renderProductForm() {
         <textarea class="pf-in" rows="5" data-f="description">${escapeHtml(form.description)}</textarea></label>
 
       <div class="pf-f">
-        <span class="pf-lbl">Varian</span>
+        <span class="pf-lbl">Varian &amp; foto tiap tipe</span>
         ${variantRows}
         <button type="button" class="pc-link on pf-add" data-a="variant-add">Tambah Varian</button>
+        <p class="pf-hint">Klik kotak + di kiri tiap tipe untuk memilih fotonya. Foto tersimpan saat menekan Simpan. Produk bisa disimpan tanpa foto.</p>
       </div>
 
+      ${saved ? `
       <div class="pf-f">
-        <span class="pf-lbl">Foto produk</span>
-        ${saved || queued ? `<div class="ph-list">${saved}${queued}</div>` : ''}
-        <label class="dz">
-          ${UPLOAD_ICON}
-          <span class="dz-t">Seret foto ke sini atau pilih dari perangkat</span>
-          <span class="dz-s">JPG, PNG, WEBP · foto besar otomatis dikecilkan · hingga ${PHOTO_LIMIT} foto</span>
-          <input type="file" id="pfile" accept="image/jpeg,image/png,image/webp" multiple>
-        </label>
-        <p class="pf-hint">Pilih warna di bawah tiap foto supaya foto ikut berganti saat pelanggan memilih warna itu. "Semua warna" untuk foto umum (group shot, packaging). Warna diambil dari daftar varian di atas.</p>
-        <p class="pf-hint">Produk bisa disimpan tanpa foto. Pelanggan akan melihat placeholder sampai foto ditambahkan</p>
-      </div>
+        <span class="pf-lbl">Foto lama (umum)</span>
+        <div class="ph-list">${saved}</div>
+        <p class="pf-hint">Foto ini dipakai kalau sebuah tipe belum punya foto sendiri. Hapus kalau sudah tidak perlu.</p>
+      </div>` : ''}
 
       <div class="pf-acts">
         <button type="button" class="btn-dark" data-a="save-product">${editing ? 'Simpan Perubahan' : 'Simpan Produk'}</button>
@@ -737,7 +846,7 @@ function renderProductForm() {
 }
 
 function renderProductCard(product) {
-  const cover = (product.photos || [])[0];
+  const cover = generalPhotos(product)[0] || (product.photos || [])[0];
   const weight = product.weight ? ` · ${product.weight} g` : '';
 
   const variantRows = product.variants.map((variant) => `
@@ -800,6 +909,7 @@ function emptyVoucherForm() {
     ends_at: '',
     usage_limit: '',
     is_active: true,
+    is_public: true,
   };
 }
 
@@ -815,10 +925,19 @@ function voucherToForm(voucher) {
     ends_at: voucher.endsAt || '',
     usage_limit: voucher.usageLimit ?? '',
     is_active: voucher.active,
+    is_public: voucher.public !== false,
   };
 }
 
 /* "2026-11-30" -> "30 Nov 2026" */
+/* Tanggal + jam lengkap dengan detik, mis. "10 Des 2026, 10.40.31" */
+function formatFullTime(value) {
+  return new Date(value).toLocaleString('id-ID', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  });
+}
+
 function formatDay(value) {
   return new Date(value + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 }
@@ -842,7 +961,7 @@ function renderPromoTab() {
     const period = voucherPeriod(voucher);
     return `
       <tr class="${editing && form.id === voucher.id ? 'on' : ''}">
-        <td class="pm-code">${escapeHtml(voucher.code)}</td>
+        <td class="pm-code">${escapeHtml(voucher.code)}${voucher.public === false ? '<small>Khusus (lewat kode)</small>' : ''}</td>
         <td>${voucherCut(voucher)}${voucher.minSpend ? `<small>min. ${formatRupiah(voucher.minSpend)}</small>` : ''}</td>
         <td>${VOUCHER_CHANNEL[voucher.channel] || voucher.channel}</td>
         <td>${voucher.used}${voucher.usageLimit !== null ? ` / ${voucher.usageLimit}` : ''}</td>
@@ -908,6 +1027,8 @@ function renderPromoTab() {
             <input class="pm-in" type="number" min="1" value="${escapeHtml(form.usage_limit)}" data-pf="usage_limit"></label>
 
           <label class="pm-chk"><input type="checkbox" ${form.is_active ? 'checked' : ''} data-pf="is_active"> Aktif</label>
+          <label class="pm-chk"><input type="checkbox" ${form.is_public ? 'checked' : ''} data-pf="is_public"> Tampil di daftar voucher pelanggan</label>
+          <p class="pm-hint">Matikan untuk voucher khusus: tidak tampil di daftar, hanya bisa dipakai kalau pelanggan mengetik kodenya.</p>
 
           <div class="pm-btns">
             <button type="button" class="btn-dark" data-a="promo-save">${editing ? 'Simpan Perubahan' : 'Simpan Voucher'}</button>
@@ -988,18 +1109,10 @@ function renderReportTab() {
 const adminActions = {
   async tab(el) {
     admin.tab = el.dataset.v;
+    saveAdminTab(admin.tab);
     clearPhotoQueue();
     admin.form = null;
-    if (admin.tab === 'products') {
-      admin.products = await staffApi('products');
-      await loadPhotoColors();
-    }
-    if (admin.tab === 'promos') {
-      admin.vouchers = await staffApi('vouchers');
-      admin.voucherForm = emptyVoucherForm();
-    }
-    if (admin.tab === 'orders') admin.orders = await staffApi('orders');
-    if (admin.tab === 'reports' && !admin.report) admin.report = await loadReport();
+    await loadAdminTabData();
     drawAdmin();
   },
 
@@ -1118,6 +1231,7 @@ const adminActions = {
       ends_at: f.ends_at || null,
       usage_limit: String(f.usage_limit).trim() === '' ? null : Math.round(Number(f.usage_limit)),
       is_active: !!f.is_active,
+      is_public: !!f.is_public,
     };
 
     const editing = f.id !== null;
@@ -1169,13 +1283,21 @@ const adminActions = {
     closeProductForm();
   },
 
+  'vphoto-unq'(el) {
+    const row = admin.form.variants[+el.dataset.v];
+    if (row && row.preview) URL.revokeObjectURL(row.preview);
+    if (row) { row.file = null; row.preview = null; }
+    drawAdmin();
+  },
+
   'variant-add'() {
-    admin.form.variants.push({ color: '', size: '', stock: '' });
+    admin.form.variants.push({ color: '', size: '', stock: '', file: null, preview: null });
     drawAdmin();
   },
 
   'variant-del'(el) {
     const [removed] = admin.form.variants.splice(+el.dataset.v, 1);
+    if (removed && removed.preview) URL.revokeObjectURL(removed.preview);
     // Varian yang sudah tersimpan baru benar-benar dihapus dari database saat form disimpan
     if (removed && removed.id) admin.form.removed.push(removed.id);
     drawAdmin();
@@ -1191,11 +1313,11 @@ const adminActions = {
     if (!(price > 0)) return showToast('Isi harga produk', 2400);
     if (!(weight > 0)) return showToast('Isi berat produk (gram) untuk hitung ongkir', 2600);
 
-    /* Baris varian baru yang kosong total dilewati; baris lain harus punya warna dan jumlah. */
+    /* Baris varian baru yang kosong total dilewati; baris lain harus punya tipe dan jumlah. */
     const rows = form.variants.filter((v) => v.id || v.color.trim() || String(v.size).trim() || String(v.stock) !== '');
     if (!rows.length) return showToast('Tambahkan minimal satu varian', 2400);
     for (const row of rows) {
-      if (!row.color.trim()) return showToast('Warna varian wajib diisi', 2400);
+      if (!row.color.trim()) return showToast('Tipe varian wajib diisi', 2400);
       if (String(row.stock) === '' || Number(row.stock) < 0) return showToast('Isi jumlah stok tiap varian', 2400);
     }
 
@@ -1212,7 +1334,7 @@ const adminActions = {
       variants: rows.map((v) => ({
         ...(v.id ? { id: v.id } : {}),
         color: v.color.trim(),
-        size: String(v.size).trim() || null,
+        size: isRingCategory(form.category) ? (String(v.size).trim() || null) : null,
         stock: Math.round(Number(v.stock)),
       })),
       deleted_variants: form.removed,
@@ -1235,10 +1357,6 @@ const adminActions = {
       let productId = form.id ?? result?.id ?? result?.product?.id ?? result?.data?.id ?? null;
 
       if (admin.photoQueue.length) {
-        /* Catat warna tiap foto antrean dan foto yang sudah ada, untuk mencocokkan foto baru setelah diunggah. */
-        const queuedColors = admin.photoQueue.map((item) => item.color || '');
-        const before = new Set((original ? original.photos || [] : []).map((photo) => photo.id));
-
         if (productId === null) {
           /* Server tidak mengembalikan id: ambil produk terbaru dengan nama yang sama. */
           const list = await staffApi('products');
@@ -1254,14 +1372,45 @@ const adminActions = {
           } catch (error) {
             /* Produk sudah tersimpan; buka lagi mode edit supaya foto bisa dicoba ulang. */
             admin.products = await staffApi('products');
-            await loadPhotoColors();
             const saved = admin.products.find((p) => p.id === productId);
             if (saved) admin.form = productToForm(saved);
             drawAdmin();
             throw new Error('Produk tersimpan, tetapi foto gagal diunggah. ' + error.message);
           }
+        }
+      }
 
-          await assignNewPhotoColors(productId, before, queuedColors);
+      /* Foto per tipe: cocokkan baris varian dengan varian tersimpan, lalu unggah satu per satu. */
+      const variantPhotos = form.variants.filter((row) => row.file);
+      if (variantPhotos.length) {
+        const list = await staffApi('products');
+        const savedProduct = productId !== null
+          ? list.find((p) => p.id === productId)
+          : list.filter((p) => p.name === payload.name).sort((a, b) => b.id - a.id)[0];
+        const norm = (value) => String(value ?? '').trim().toLowerCase();
+        const failed = [];
+
+        for (const row of variantPhotos) {
+          const match = savedProduct && (row.id
+            ? savedProduct.variants.find((v) => v.id === row.id)
+            : savedProduct.variants.find((v) => norm(v.color) === norm(row.color) && norm(v.size) === norm(payload.variants.find((p) => norm(p.color) === norm(row.color))?.size)));
+          if (!match) { failed.push(row.color); continue; }
+
+          const formData = new FormData();
+          formData.append('photo', row.file);
+          try {
+            await staffUpload(`variants/${match.id}/photo`, formData);
+          } catch (error) {
+            failed.push(row.color + ' (' + error.message + ')');
+          }
+        }
+
+        if (failed.length) {
+          admin.products = await staffApi('products');
+          const reopened = admin.products.find((p) => savedProduct && p.id === savedProduct.id);
+          if (reopened) admin.form = productToForm(reopened);
+          drawAdmin();
+          throw new Error('Produk tersimpan, tetapi foto gagal untuk tipe: ' + failed.join(', ') + '. Pilih ulang fotonya lalu simpan lagi.');
         }
       }
 
@@ -1269,7 +1418,6 @@ const adminActions = {
       clearPhotoQueue();
       admin.form = null;
       admin.products = await staffApi('products');
-      await loadPhotoColors();
       drawAdmin();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       showToast(wasEditing ? 'Produk diperbarui' : 'Produk disimpan', 2400);
@@ -1301,6 +1449,7 @@ const adminActions = {
 const pos = {
   products: [],
   query: '',
+  category: '',      // tab kategori yang aktif (otomatis kategori pertama)
   bill: [],       // item yang sedang dibayar: { variantId, name, color, size, price, qty, max }
   receipt: null,  // struk transaksi yang baru selesai
   voucher: null,  // voucher yang dipakai: { code, type, value, minSpend }
@@ -1334,6 +1483,7 @@ function drawPos() {
     <div class="pos">
       <div>
         <input id="q" class="srch" placeholder="Cari produk atau kategori" value="${escapeHtml(pos.query)}">
+        <div id="cats" class="cats"></div>
         <div id="res"></div>
       </div>
       <aside class="box" id="bill-panel">
@@ -1360,32 +1510,87 @@ function drawPos() {
       <button type="button" class="pos-bar-btn" data-a="to-bill">Lihat transaksi</button>
     </div>`;
 
+  renderPosCats();
   renderPosResults();
   renderVoucherBox();
   renderBill();
   watchPosPanel();
 }
 
-/* Daftar produk di sisi kiri, sudah terfilter oleh kotak pencarian.
- * Angka di tiap varian = sisa stok setelah dikurangi yang sudah ada di transaksi.
- * Varian yang sisanya 0 jadi abu-abu dan tidak bisa diketuk. */
-function renderPosResults() {
-  const query = pos.query.toLowerCase();
-  const inBill = new Map(pos.bill.map((item) => [String(item.variantId), item.qty]));
-  const matches = pos.products.filter(
-    (product) => !query || product.name.toLowerCase().includes(query) || product.category.includes(query)
-  );
+/* Kategori yang punya produk, urut sesuai PRODUCT_CATEGORIES (kategori lain di belakangnya). */
+function posCategories() {
+  const present = new Set(pos.products.map((product) => product.category));
+  const known = (typeof PRODUCT_CATEGORIES !== 'undefined' ? PRODUCT_CATEGORIES : []).filter((category) => present.has(category));
+  const extra = [...present].filter((category) => !known.includes(category));
+  return [...known, ...extra];
+}
 
-  $('#res').innerHTML = matches.map((product) => `
-    <div class="pr">
-      <div class="sum"><b>${escapeHtml(product.name)}</b><span>${formatRupiah(product.price)}</span></div>
-      ${product.variants.map((variant) => {
-        const left = variant.stock - (inBill.get(String(variant.id)) || 0);
-        const hint = variant.stock ? 'Semua stok sudah ada di transaksi' : 'Stok habis';
-        return `<button class="vb" data-a="add" data-p="${product.id}" data-v="${variant.id}" ${left > 0 ? '' : `disabled title="${hint}"`}>${variantLabel(variant.color, variant.size)} · ${variant.stock ? left : 'habis'}</button>`;
-      }).join('')}
-    </div>
-  `).join('') || '<p class="sub">Produk tidak ditemukan.</p>';
+/* Tab kategori di atas daftar produk. Tidak ada tab "Semua": langsung kategori pertama. */
+function renderPosCats() {
+  const box = $('#cats');
+  if (!box) return;
+
+  const categories = posCategories();
+  if (!categories.includes(pos.category)) pos.category = categories[0] || '';
+
+  box.innerHTML = categories
+    .map((category) => `<button type="button" class="cat ${pos.category === category ? 'on' : ''}" data-a="cat" data-v="${escapeHtml(category)}">${categoryLabel(category)}</button>`)
+    .join('');
+}
+
+/* Jumlah tiap varian yang sudah ada di transaksi. */
+function posBillQty() {
+  return new Map(pos.bill.map((item) => [String(item.variantId), item.qty]));
+}
+
+/* Foto tipe ini; kalau belum ada, foto umum produk; kalau belum ada juga, tampilan "Foto belum tersedia" seperti di toko. */
+function posThumb(product, variant) {
+  const photo = variantPhotoOf(product, variant) || generalPhotos(product)[0];
+  if (photo) return `<img src="${escapeHtml(photo.url)}" alt="" loading="lazy">`;
+  return `<span class="pcard-ph" role="img" aria-label="Foto belum tersedia" style="flex-direction:column;gap:6px;background:#ece3d3;color:#9a8d78;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;text-align:center">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 9"/></svg>
+    <span>Foto belum tersedia</span>
+  </span>`;
+}
+
+/* Satu kartu = satu tipe. Semua tipe di kategori yang dipilih langsung tampil, tinggal ketuk untuk menambah.
+ * Kalau kotak pencarian diisi, pencarian berlaku di semua kategori.
+ * Kartu abu-abu = stok tipe itu habis atau seluruhnya sudah masuk transaksi. */
+function renderPosResults() {
+  const query = pos.query.trim().toLowerCase();
+  const inBill = posBillQty();
+  const cards = [];
+
+  pos.products.forEach((product) => {
+    const productMatch = !query
+      || product.name.toLowerCase().includes(query)
+      || String(product.category).toLowerCase().includes(query)
+      || String(categoryLabel(product.category)).toLowerCase().includes(query);
+
+    product.variants.forEach((variant) => {
+      const inCategory = query || product.category === pos.category;
+      const variantText = variantLabel(variant.color, variant.size).toLowerCase();
+      if (!inCategory || !(productMatch || variantText.includes(query))) return;
+
+      const chosen = inBill.get(String(variant.id)) || 0;
+      const left = variant.stock - chosen;
+      const note = !variant.stock ? 'Stok habis' : left <= 0 ? 'Semua di transaksi' : `Sisa ${left}`;
+      const tag = !variant.stock ? '<span class="pcard-tag">Habis</span>' : chosen ? `<span class="pcard-tag on">${chosen}</span>` : '';
+
+      cards.push(`
+        <button type="button" class="pcard" data-a="add" data-p="${product.id}" data-v="${variant.id}" ${left > 0 ? '' : `disabled title="${note}"`}>
+          <span class="pcard-img">${posThumb(product, variant)}${tag}</span>
+          <span class="pcard-name">${escapeHtml(product.name)}</span>
+          <span class="pcard-var">${variantLabel(variant.color, variant.size)}</span>
+          <span class="pcard-price">${formatRupiah(product.price)}</span>
+          <span class="pcard-meta">${note}</span>
+        </button>`);
+    });
+  });
+
+  $('#res').innerHTML = cards.length
+    ? `<div class="pgrid">${cards.join('')}</div>`
+    : '<p class="sub">Produk tidak ditemukan.</p>';
 }
 
 /* Daftar item transaksi, total, kembalian, dan status tombol BAYAR. */
@@ -1430,7 +1635,7 @@ function renderBill() {
         <button data-a="qty" data-x="${index}" data-d="-1">−</button>${item.qty}<button data-a="qty" data-x="${index}" data-d="1">+</button>
       </span>
     </div>
-  `).join('') || '<p class="sub">Belum ada item. Pilih varian di sebelah kiri.</p>';
+  `).join('') || '<p class="sub">Belum ada item. Pilih produk di sebelah kiri.</p>';
 
   let voucherRows = '';
   if (pos.voucher && discount) {
@@ -1452,6 +1657,7 @@ function renderBill() {
 
 /* Tampilkan ulang daftar produk (sisa stok) dan transaksi sekaligus. */
 function renderPosAll() {
+  renderPosCats();
   renderPosResults();
   renderBill();
 }
@@ -1538,6 +1744,32 @@ async function refreshPosStock() {
 }
 
 
+/* Masukkan satu varian ke transaksi (dipakai kartu produk dan jendela pilih varian). */
+function addToBill(product, variant) {
+  const existing = pos.bill.find((item) => item.variantId == variant.id);
+
+  if ((existing ? existing.qty : 0) + 1 > variant.stock) return showToast('Stok tidak cukup', 2400);
+
+  if (existing) {
+    existing.qty++;
+  } else {
+    pos.bill.push({
+      variantId: variant.id,
+      name: product.name,
+      color: variant.color,
+      size: variant.size,
+      price: product.price,
+      qty: 1,
+      max: variant.stock,
+    });
+  }
+  renderPosAll();
+
+  // Di layar sempit panel transaksi ada di bawah, jadi beri tanda bahwa barangnya masuk
+  if (isNarrowScreen()) posToast(`Ditambahkan: ${product.name} · ${variant.color}${variant.size ? ' · ' + variant.size : ''}`);
+}
+
+
 /* ---- Aksi Kasir (nilai data-a pada tombol) ---- */
 const posActions = {
   print() {
@@ -1549,30 +1781,16 @@ const posActions = {
     drawPos();
   },
 
+  cat(el) {
+    pos.category = el.dataset.v;
+    renderPosCats();
+    renderPosResults();
+  },
+
   add(el) {
     const product = pos.products.find((p) => p.id == el.dataset.p);
     const variant = product.variants.find((v) => v.id == el.dataset.v);
-    const existing = pos.bill.find((item) => item.variantId == variant.id);
-
-    if ((existing ? existing.qty : 0) + 1 > variant.stock) return showToast('Stok tidak cukup', 2400);
-
-    if (existing) {
-      existing.qty++;
-    } else {
-      pos.bill.push({
-        variantId: variant.id,
-        name: product.name,
-        color: variant.color,
-        size: variant.size,
-        price: product.price,
-        qty: 1,
-        max: variant.stock,
-      });
-    }
-    renderPosAll();
-
-    // Di layar sempit panel transaksi ada di bawah, jadi beri tanda bahwa barangnya masuk
-    if (isNarrowScreen()) posToast(`Ditambahkan: ${product.name} · ${variant.color}${variant.size ? ' · ' + variant.size : ''}`);
+    addToBill(product, variant);
   },
 
   qty(el) {
@@ -1657,27 +1875,17 @@ document.addEventListener('change', (event) => {
     });
   }
 
-  // Admin: warna foto yang sudah tersimpan, langsung disimpan begitu dipilih
-  if (el.dataset.pc !== undefined) {
-    safely(async () => {
-      const id = el.dataset.pc;
-      await staffApi('photo-colors', 'POST', { photos: [{ id: +id, color: el.value || null }] });
-      if (el.value) admin.photoColors[id] = el.value;
-      else delete admin.photoColors[id];
-      showToast('Warna foto disimpan', 2000);
-    });
-  }
-
-  // Admin: warna foto yang masih antre (disimpan bersama produk)
-  if (el.dataset.qc !== undefined && admin.photoQueue[+el.dataset.qc]) {
-    admin.photoQueue[+el.dataset.qc].color = el.value;
-  }
-
   // Admin: tombol "Ubah Status" aktif hanya kalau pilihan beda dari status sekarang
   if (el.id === 'st') {
     const order = selectedOrder();
     const button = $('#st-go');
     if (order && button) button.disabled = el.value === order.status;
+  }
+
+  // Admin: ganti kategori produk -> label kolom varian (Varian / Ukuran) ikut berubah
+  if (el.dataset.f === 'category' && admin.form) {
+    admin.form.category = el.value;
+    drawAdmin();
   }
 
   // Admin: ganti jenis voucher (nominal/persen) -> gambar ulang supaya label & batas nilai ikut berubah
@@ -1688,6 +1896,10 @@ document.addEventListener('change', (event) => {
 
   // Admin: foto dipilih lewat dialog berkas
   if (el.id === 'pfile') queuePhotos(Array.from(el.files));
+  if (el.dataset.vfile !== undefined && admin.form) {
+    setVariantPhoto(+el.dataset.vfile, el.files[0]);
+    el.value = '';
+  }
 
   // Kasir: ganti metode bayar
   if (el.id === 'pay') renderBill();
@@ -1741,7 +1953,10 @@ document.addEventListener('drop', (event) => {
 /* ===== Mulai ===== */
 safely(async () => {
   if (PAGE === 'admin') {
+    // Pesanan selalu dimuat dulu karena jumlahnya tampil sebagai badge di tab
     admin.orders = await staffApi('orders');
+    admin.tab = savedAdminTab();
+    if (admin.tab !== 'orders') await loadAdminTabData();
     drawAdmin();
   } else {
     pos.products = await staffApi('products');

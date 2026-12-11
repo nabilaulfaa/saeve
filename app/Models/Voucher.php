@@ -10,6 +10,7 @@ class Voucher extends Model
     {
         return [
             'is_active' => 'boolean',
+            'is_public' => 'boolean',
             'starts_at' => 'date',
             'ends_at' => 'date',
         ];

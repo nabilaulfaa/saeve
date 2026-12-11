@@ -3,33 +3,48 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class StaffAuthController extends Controller
 {
+    private const AREAS = ['admin', 'kasir'];
+
     public function form()
     {
-        if (Auth::check() && in_array(Auth::user()->role, ['admin', 'kasir'], true)) {
-            return redirect(Auth::user()->role === 'admin' ? '/admin' : '/kasir');
-        }
         return view('login');
     }
 
     public function login(Request $r)
     {
         $c = $r->validate(['email' => 'required|email', 'password' => 'required']);
-        if (!Auth::attempt($c) || !in_array(Auth::user()->role, ['admin', 'kasir'], true)) {
-            Auth::logout();
-            return back()->withErrors(['email' => 'Email atau password salah.'])->onlyInput('email');
+        $failed = ['email' => 'Email atau password salah.'];
+
+        // Guard ditentukan dari peran akun yang email-nya diketik
+        $role = DB::table('users')->where('email', $c['email'])->value('role');
+        if (!in_array($role, self::AREAS, true) || !Auth::guard($role)->attempt($c)) {
+            return back()->withErrors($failed)->onlyInput('email');
         }
-        $r->session()->regenerate();
-        return redirect(Auth::user()->role === 'admin' ? '/admin' : '/kasir');
+
+        $r->session()->regenerate(); // data guard lain tetap aman
+        return redirect($role === 'admin' ? '/admin' : '/kasir');
     }
 
     public function logout(Request $r)
     {
-        Auth::logout();
-        $r->session()->invalidate();
+        // Area dari field "peran" atau dari halaman asal (referer)
+        $area = $r->input('peran');
+        if (!in_array($area, self::AREAS, true)) {
+            $path = parse_url((string) $r->headers->get('referer'), PHP_URL_PATH) ?? '';
+            $seg = explode('/', ltrim($path, '/'))[0];
+            $area = in_array($seg, self::AREAS, true) ? $seg : null;
+        }
+
+        // Hanya keluar dari area itu; area lain tetap login
+        foreach ($area ? [$area] : self::AREAS as $g) {
+            Auth::guard($g)->logout();
+        }
         $r->session()->regenerateToken();
+
         return redirect('/masuk');
     }
 }

@@ -26,7 +26,7 @@ form.nav {
 .top button {
   background: none;
   border: 0;
-  color: var(--gl);
+  color: var(--on-dark);
   font: inherit;
   font-size: .8rem;
   letter-spacing: .2em;
@@ -69,7 +69,7 @@ body[data-page="admin"] .top .nav,
 body[data-page="kasir"] .top .nav,
 body[data-page="login"] .top .nav {
   justify-self: start;
-  color: var(--gl);
+  color: var(--on-dark);
   font-size: 1.5rem;
   letter-spacing: .35em;
   text-transform: uppercase;
@@ -103,7 +103,7 @@ body[data-page="login"] .top button {
   gap: 36px;
   padding: 0 40px;
   background: var(--ink);
-  border-top: 1px solid rgba(197, 143, 47, .55); /* garis emas tipis di bawah header */
+  border-top: 1px solid rgba(250, 247, 242, .3); /* garis tipis di bawah header */
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -119,7 +119,7 @@ body[data-page="login"] .top button {
   border: 0;
   border-bottom: 4px solid transparent;
   background: none;
-  color: var(--gl);
+  color: var(--on-dark);
   font-size: 1rem;
   font-weight: 600;
   letter-spacing: .2em;
@@ -128,11 +128,11 @@ body[data-page="login"] .top button {
 }
 
 .adm-tab:hover {
-  color: #fff;
+  color: #FAF7F2;
 }
 
 .adm-tab.on {
-  border-bottom-color: var(--gold);
+  border-bottom-color: var(--on-dark);
 }
 
 body[data-page="admin"] main {
@@ -153,7 +153,7 @@ body[data-page="admin"] main {
   display: flex;
   flex-direction: column;
   background: var(--paper);
-  border: 1px solid rgba(182, 128, 91, .55);
+  border: 1px solid rgba(181, 164, 146, .55);
 }
 
 .orow {
@@ -163,7 +163,7 @@ body[data-page="admin"] main {
   width: 100%;
   padding: 18px 22px;
   border: 0;
-  border-bottom: 1px solid rgba(182, 128, 91, .45);
+  border-bottom: 1px solid rgba(181, 164, 146, .45);
   background: var(--paper);
   text-align: left;
   cursor: pointer;
@@ -281,10 +281,6 @@ body[data-page="admin"] main {
   border-bottom: 1px solid var(--gold);
 }
 
-.od-blk + .od-items {
-  margin-top: 28px;
-}
-
 .od-item {
   padding-bottom: 10px;
 }
@@ -351,7 +347,7 @@ body[data-page="admin"] main {
 .od-in:focus {
   outline: none;
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(197, 143, 47, .18);
+  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
 }
 
 .od-sel {
@@ -390,28 +386,28 @@ body[data-page="admin"] main {
 .od-btn.pri {
   border-color: var(--ink);
   background: var(--ink);
-  color: var(--gl);
+  color: var(--on-dark);
 }
 
 .od-btn.pri:hover:not(:disabled) {
-  background: #2a2118;
+  background: #756E66;
 }
 
 .od-btn.gray {
-  border-color: #A09890;
-  background: #A09890;
-  color: #fff;
+  border-color: #B5A492;
+  background: #B5A492;
+  color: #FAF7F2;
   text-transform: uppercase;
 }
 
 .od-btn.gray:not(:disabled) {
   border-color: var(--ink);
   background: var(--ink);
-  color: var(--gl);
+  color: var(--on-dark);
 }
 
 .od-btn.gray:hover:not(:disabled) {
-  background: #2a2118;
+  background: #756E66;
 }
 
 .od-btn:disabled {
@@ -475,8 +471,8 @@ body[data-page="admin"] main {
 }
 
 .bd.ok {
-  color: #3F6B4B;
-  border-color: #3F6B4B;
+  color: #5E7A65;
+  border-color: #5E7A65;
 }
 
 .bd.bad {
@@ -485,8 +481,8 @@ body[data-page="admin"] main {
 }
 
 .bd.wait {
-  color: #8A5A12;
-  border-color: #8A5A12;
+  color: #9C8A78;
+  border-color: #9C8A78;
 }
 
 /* Kotak peringatan */
@@ -540,7 +536,7 @@ body[data-page="admin"] main {
   margin-bottom: 40px;
   padding: 34px 34px 22px;
   background: var(--paper);
-  border: 1px solid #D9B982;
+  border: 1px solid #9C8A78;
 }
 
 .pc-head {
@@ -638,7 +634,7 @@ body[data-page="admin"] main {
   padding: 0 16px;
   border: 1px solid var(--copper);
   border-radius: 12px;
-  background: #F4EFEC;
+  background: #F2ECE1;
   font: inherit;
   font-size: 1.2rem;
   text-align: right;
@@ -648,7 +644,7 @@ body[data-page="admin"] main {
 .pc-stok input:focus {
   outline: none;
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(197, 143, 47, .18);
+  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
 }
 
 /* Panel "Kelola Foto" */
@@ -694,8 +690,8 @@ body[data-page="admin"] main {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(17, 17, 17, .75);
-  color: #fff;
+  background: rgba(117, 110, 102, .75);
+  color: #FAF7F2;
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;
@@ -711,13 +707,13 @@ body[data-page="admin"] main {
   min-height: 224px;
   padding: 24px;
   border: 1px solid var(--gold);
-  background: #FFF5E8;
+  background: #F2ECE1;
   text-align: center;
   cursor: pointer;
 }
 
 .dz.over {
-  background: #FBE8CC;
+  background: #E6DDD0;
 }
 
 .dz:focus-within {
@@ -729,7 +725,7 @@ body[data-page="admin"] main {
   width: 48px;
   height: 48px;
   margin-bottom: 8px;
-  color: #B07A5A;
+  color: #9C8A78;
 }
 
 .dz-t {
@@ -763,7 +759,7 @@ body[data-page="admin"] main {
   border: 1px solid var(--gold);
   border-radius: 20px;
   background: var(--ink);
-  color: var(--gl);
+  color: var(--on-dark);
   font-size: 1.5rem;
   letter-spacing: .02em;
   text-transform: uppercase;
@@ -771,7 +767,7 @@ body[data-page="admin"] main {
 }
 
 .btn-dark:hover:not(:disabled) {
-  background: #2a2118;
+  background: #756E66;
 }
 
 .btn-dark:disabled {
@@ -886,9 +882,9 @@ th {
 
 /* Stok habis, atau seluruh stoknya sudah masuk transaksi: abu-abu dan tidak bisa diketuk */
 .vb:disabled {
-  border-color: #D8D3CC;
-  background: #EFECE8;
-  color: #A09890;
+  border-color: #E3DDD3;
+  background: #F2ECE1;
+  color: #B5A492;
   cursor: not-allowed;
 }
 
@@ -973,7 +969,7 @@ th {
     padding: 8px 8px 8px 20px;
     border-radius: 999px;
     background: var(--ink);
-    color: var(--gl);
+    color: var(--on-dark);
     box-shadow: var(--sh);
     letter-spacing: .06em;
   }
@@ -984,7 +980,7 @@ th {
     border: 1px solid var(--gold);
     border-radius: 999px;
     background: var(--gl);
-    color: var(--ink);
+    color: var(--on-dark);
     font: inherit;
     letter-spacing: .08em;
     white-space: nowrap;
@@ -1343,9 +1339,9 @@ body[data-page="admin"] .fl select {
   width: 100%;
   height: 46px;
   padding: 0 16px;
-  border: 1px solid var(--copper, #B07A5A);
+  border: 1px solid var(--copper, #9C8A78);
   border-radius: 14px;
-  background: #FFF5E8;
+  background: #F2ECE1;
   font: inherit;
   font-size: var(--t-md, 1.1rem);
   color: var(--body);
@@ -1369,7 +1365,7 @@ textarea.pf-in {
 .pf-in:focus {
   outline: none;
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(197, 143, 47, .18);
+  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
 }
 
 .pf-sel {
@@ -1508,7 +1504,7 @@ body[data-page="admin"] .pc-link.del:hover {
   width: 100%;
   height: 48px;
   padding: 0 16px;
-  border: 1px solid var(--copper, #B6805B);
+  border: 1px solid var(--copper, #B5A492);
   border-radius: 14px;
   background-color: var(--paper);
   font: inherit;
@@ -1519,7 +1515,7 @@ body[data-page="admin"] .pc-link.del:hover {
 .rp-in:focus {
   outline: none;
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(197, 143, 47, .18);
+  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
 }
 
 .rp-stats {
@@ -1767,7 +1763,7 @@ body[data-page="admin"] .pm-tbl td {
 .pm-in:focus {
   outline: none;
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(197, 143, 47, .18);
+  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
 }
 
 .pm-up {
@@ -1904,9 +1900,9 @@ body[data-page="login"] .fl input {
   height: 46px;
   margin-top: 8px;
   padding: 0 16px;
-  border: 1px solid var(--copper, #B6805B);
+  border: 1px solid var(--copper, #B5A492);
   border-radius: 14px;
-  background-color: #FFF5E8;
+  background-color: #F2ECE1;
   font: inherit;
   font-size: var(--t-md);
   letter-spacing: normal;
@@ -1917,13 +1913,13 @@ body[data-page="login"] .fl input {
 body[data-page="login"] .fl input:focus {
   outline: none;
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(197, 143, 47, .18);
+  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
 }
 
 /* Isi otomatis browser tidak lagi berwarna biru */
 body[data-page="login"] .fl input:-webkit-autofill,
 body[data-page="login"] .fl input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px #FFF5E8 inset;
+  -webkit-box-shadow: 0 0 0 1000px #F2ECE1 inset;
   -webkit-text-fill-color: var(--body);
   caret-color: var(--body);
 }
@@ -2009,7 +2005,7 @@ body[data-page="admin"] .orow {
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    scrollbar-color: rgba(182, 128, 91, .5) transparent;
+    scrollbar-color: rgba(181, 164, 146, .5) transparent;
   }
 }
 
@@ -2039,23 +2035,366 @@ body[data-page="admin"] .orow {
   }
 }
 
-/* Pilihan warna di bawah tiap foto produk */
-.ph-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: max-content;
-  max-width: 100%;
+
+/* Keterangan kecil di form voucher */
+.pm-hint {
+  margin: -10px 0 18px;
+  font-size: var(--t-sm, .95rem);
+  font-style: italic;
+  color: var(--mut);
 }
 
-.ph-color {
-  width: 100%;
+
+/* =====================================================================
+   Admin, kasir, dan login mengikuti "UI Visual Reference":
+   header & bar tab terang, tombol utama mocha, judul gelap & tegas.
+   ===================================================================== */
+.top button,
+body[data-page="admin"] .top .nav,
+body[data-page="kasir"] .top .nav,
+body[data-page="login"] .top .nav {
+  color: var(--head);
+}
+
+.adm-tabs {
+  background: var(--beige);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.adm-tab {
+  color: var(--mut);
+}
+
+.adm-tab:hover,
+.adm-tab.on {
+  color: var(--head);
+}
+
+.adm-tab.on {
+  border-bottom-color: var(--btn);
+}
+
+/* Tombol utama */
+.btn-dark,
+.od-btn.pri,
+.od-btn.gray:not(:disabled),
+.pos-bar-btn {
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--on-dark);
+}
+
+.btn-dark:hover:not(:disabled),
+.od-btn.pri:hover:not(:disabled),
+.od-btn.gray:hover:not(:disabled) {
+  background: var(--btn-hover);
+  border-color: var(--btn-hover);
+}
+
+/* Judul, nama, kode, dan angka penting: gelap & tegas */
+.orow-code,
+.od h2.od-code,
+.od-line.t,
+.pg-title,
+.pc-name,
+body[data-page="admin"] h1.l,
+body[data-page="admin"] h2.l,
+.pf-title,
+.stat b,
+.rp-stats .stat b,
+.pm-code,
+.pm-title {
+  color: var(--head);
+}
+
+/* Tautan kecil: stone supaya terbaca */
+.pc-link,
+.od-link,
+.pm-link,
+.pos-more,
+.od-tag {
+  color: var(--btn-hover);
+}
+
+.pm-st.aktif {
+  color: var(--ok);
+}
+
+
+/* Rincian pesanan (sumber, waktu, petugas kasir, pembayaran) */
+.od-dl {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.od-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 12px;
+  font-size: var(--t-sm, .95rem);
+}
+
+.od-row dt {
+  color: var(--mut);
+  letter-spacing: var(--ls-text, .08em);
+}
+
+.od-row dd {
+  margin: 0;
+  font-weight: 500;
+  color: var(--head);
+  overflow-wrap: anywhere;
+}
+
+/* Kode pesanan baru lebih panjang: boleh turun baris dan ukurannya disesuaikan */
+.orow-code {
   min-width: 0;
-  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+body[data-page="admin"] .od h2.od-code {
+  min-width: 0;
+  font-size: clamp(1.15rem, 2vw, 1.6rem);
+  letter-spacing: .06em;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .od-row {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+}
+
+/* ===== Kasir: kategori, kisi produk berfoto, dan pilihan varian ===== */
+body[data-page="kasir"] main {
+  max-width: 1240px;
+}
+
+.pos {
+  grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+}
+
+/* Tab kategori: bisa digeser ke samping kalau kategorinya banyak */
+.cats {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cats::-webkit-scrollbar {
+  display: none;
+}
+
+.cat {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 20px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
-  font: inherit;
-  font-size: .85rem;
+  background: var(--paper);
   color: var(--body);
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cat:hover {
+  border-color: var(--gold);
+}
+
+.cat.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-dark);
+}
+
+/* Kisi produk */
+.pgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--body);
+  font: inherit;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  cursor: pointer;
+  transition: border-color .15s, transform .1s;
+}
+
+.pcard:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+
+.pcard:active:not(:disabled) {
+  transform: scale(.98);
+}
+
+.pcard:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.pcard-img {
+  position: relative;
+  display: block;
+  margin-bottom: 7px;
+  border-radius: 7px;
+  background: var(--soft);
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+}
+
+.pcard-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pcard-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: rgba(255, 255, 255, .92);
+  font-size: 2.4rem;
+}
+
+.pcard-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-dark);
+  font-size: .72rem;
+}
+
+.pcard-name {
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.pcard-price {
+  color: var(--gold);
+}
+
+.pcard-var {
+  color: var(--body);
+  font-size: .9rem;
+}
+
+.pcard-meta {
+  color: var(--mut);
+  font-size: .78rem;
+}
+
+@media (max-width: 860px) {
+  .pgrid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 10px;
+  }
+}
+
+/* Jumlah yang sudah masuk transaksi di pojok foto */
+.pcard-tag.on {
+  min-width: 24px;
+  background: var(--gold);
+  text-align: center;
+}
+
+/* ===== Admin: foto per tipe pada baris varian ===== */
+.pf-vrow {
+  grid-template-columns: 52px minmax(0, 1fr) 160px 32px;
+}
+
+.pf-vrow.ring {
+  grid-template-columns: 52px repeat(3, minmax(0, 1fr)) 32px;
+}
+
+.vp {
+  position: relative;
+  width: 52px;
+  height: 52px;
+}
+
+.vp-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 1px dashed var(--gold);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--gold);
+  font-size: 1.4rem;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.vp-pick.has {
+  border-style: solid;
+  border-color: var(--line);
+}
+
+.vp-pick img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vp-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-dark);
+  font-size: .9rem;
+  line-height: 20px;
+  text-align: center;
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .pf-vrow {
+    grid-template-columns: 44px minmax(0, 1fr) 76px 30px;
+    gap: 8px;
+  }
+
+  .pf-vrow.ring {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) 70px 30px;
+  }
+
+  .vp {
+    width: 44px;
+    height: 44px;
+  }
 }
