@@ -91,7 +91,6 @@ const SHIPPING_DEFAULT_WEIGHT = 100; // gram per item, dipakai kalau produk belu
 const SHIPPING_COURIERS = ['jne', 'jnt', 'anteraja'];
 let shippingChoice = null; // { destinationId, label, courier, service, cost, etd } atau null
 let shippingDestination = null; // wilayah tujuan yang dipilih pembeli (hasil pencarian RajaOngkir) atau null
-let shippingFailed = false; // true kalau RajaOngkir gagal dihubungi (pesanan kembali ke cara manual)
 
 function cartWeight() {
   return cart.reduce((sum, item) => {
@@ -663,10 +662,8 @@ const views = {
 
             <label class="ck-fl"><span>Detail alamat</span><textarea name="address" autocomplete="street-address" placeholder="Nama jalan, nomor rumah, RT/RW, patokan"></textarea></label>
 
-            <div class="ck-two" id="shmanual" hidden>
-              <label class="ck-fl"><span>Kota</span><input name="city" autocomplete="address-level2"></label>
-              <label class="ck-fl"><span>Kode pos</span><input name="postal" inputmode="numeric" maxlength="5" autocomplete="postal-code"></label>
-            </div>
+            <input type="hidden" name="city">
+            <input type="hidden" name="postal">
 
             <div id="shres"></div>
           </div>
@@ -691,16 +688,17 @@ const views = {
   },
 
   /* ---- Pesanan berhasil dibuat ---- */
+  
   dibuat(params) {
     const code = params[0] || '';
     const order = API.getOrder(code);
-    const shipping = !order || order.delivery === 'kirim';
-    const autoShipped = order && order.delivery === 'kirim' && order.status === 'menunggu_bayar';
-    const message = autoShipped
-      ? 'Ongkir sudah dihitung otomatis dan masuk ke total pesanan.<br>Silakan lakukan pembayaran transfer.'
-      : shipping
-        ? 'Admin akan menghubungi Anda untuk menetapkan ongkir.<br>Setelah itu, lakukan pembayaran transfer.'
-        : 'Admin akan menghubungi Anda untuk konfirmasi pengambilan.<br>Setelah itu, lakukan pembayaran transfer.';
+
+    if (!order) return '<p>Data pesanan tidak ditemukan.</p>';
+
+    const isPending = order.status === 'menunggu_bayar';
+    const message = order.delivery === 'kirim'
+      ? 'Ongkir sudah dihitung otomatis dan masuk ke total pesanan.'
+      : 'Pesanan menggunakan metode ambil di toko.';
 
     return `
       <div class="done-wrap">
@@ -708,11 +706,23 @@ const views = {
           <div class="done-t">Pesanan dibuat</div>
           <div class="done-code">${escapeHtml(code)}</div>
           <p class="done-msg">${message}</p>
-          <p class="sub done-sub">Hubungi admin untuk rekening transfer.</p>
-          <a class="btn pri done-go" href="#/struk/${encodeURIComponent(code)}">Cek status pesanan</a>
+          <p class="sub done-sub">
+            Total pembayaran: <b>${formatRupiah(order.total)}</b>
+          </p>
+
+          ${isPending && order.snapToken ? `
+            <button type="button" class="btn pri done-go" data-pay-order="${escapeHtml(code)}">
+              Lanjutkan pembayaran
+            </button>
+          ` : ''}
+
+          <a class="btn done-go" href="#/struk/${encodeURIComponent(code)}">
+            Cek status pesanan
+          </a>
         </div>
       </div>`;
   },
+
 
   /* ---- Cek status pesanan ---- */
   pesanan() {
@@ -826,9 +836,50 @@ function bind() {
   bindProduct();
   bindCartDelete();
   bindCheckoutForm();
+  bindMadePayment();
   bindTrackForm();
   bindPrint();
   bindRefresh();
+}
+
+
+function bindMadePayment() {
+  const button = $('[data-pay-order]');
+  if (!button) return;
+
+  button.onclick = () => {
+    const order = API.getOrder(button.dataset.payOrder);
+
+    if (!order || !order.snapToken) {
+      return showToast('Data pembayaran tidak ditemukan.');
+    }
+
+    if (!window.snap) {
+      return showToast('Halaman pembayaran belum tersedia.');
+    }
+
+    window.snap.pay(order.snapToken, {
+      onSuccess: async function () {
+        showToast('Pembayaran berhasil!');
+        await API.lookupOrder(order.code, order.phone);
+        location.hash = '#/struk/' + encodeURIComponent(order.code);
+      },
+
+      onPending: async function () {
+        showToast('Pembayaran masih menunggu.');
+        await API.lookupOrder(order.code, order.phone);
+        location.hash = '#/struk/' + encodeURIComponent(order.code);
+      },
+
+      onError: function () {
+        showToast('Pembayaran gagal. Silakan coba lagi.');
+      },
+
+      onClose: function () {
+        showToast('Popup pembayaran ditutup.');
+      },
+    });
+  };
 }
 
 function bindProduct() {
@@ -1051,44 +1102,77 @@ function bindCheckoutForm() {
       return (errorBox.textContent = 'Gunakan nomor yang diawali 08.');
     }
     if (data.delivery === 'kirim') {
-      if (!shippingFailed && !shippingDestination) {
+      if (!shippingDestination) {
         return (errorBox.textContent = 'Pilih kecamatan / kelurahan tujuan dari daftar.');
       }
       if (data.address.trim().length < 8) {
         return (errorBox.textContent = 'Isi detail alamat (nama jalan, nomor rumah, RT/RW).');
       }
       if (data.city.trim().length < 3 || !/^\d{5}$/.test(data.postal)) {
-        return (errorBox.textContent = 'Lengkapi kota dan kode pos 5 angka.');
+        return (errorBox.textContent = 'Wilayah tujuan belum memiliki kota atau kode pos yang valid.');
       }
-      // Pembeli wajib memilih layanan kurir, kecuali RajaOngkir sedang tidak bisa dihubungi
-      if (!shippingChoice && !shippingFailed) {
-        return (errorBox.textContent = 'Pilih layanan pengiriman.');
+      if (!shippingChoice) {
+        return (errorBox.textContent = 'Pilih layanan pengiriman terlebih dahulu.');
       }
-    }
 
-    // Kirim pilihan ongkir (kalau ada). Harganya dihitung ulang oleh server.
-    if (data.delivery === 'kirim' && shippingChoice) {
+      // Harga ongkir dihitung ulang oleh server
       data.shipping_destination_id = shippingChoice.destinationId;
       data.shipping_courier = shippingChoice.courier;
       data.shipping_service = shippingChoice.service;
     }
 
+  
     try {
       const order = await API.createOrder(data, cart);
+
+      // Pesanan sudah tersimpan di database.
       appliedVoucher = null;
       shippingChoice = null;
       shippingDestination = null;
       cart = [];
       saveCart();
-      location.hash = '#/dibuat/' + order.code;
+
+      if (!order.snapToken) {
+        location.hash = '#/dibuat/' + order.code;
+        return;
+      }
+
+      if (!window.snap) {
+        showToast('Halaman pembayaran belum tersedia. Silakan coba lagi.');
+        location.hash = '#/dibuat/' + order.code;
+        return;
+      }
+
+      window.snap.pay(order.snapToken, {
+        onSuccess: async function () {
+          showToast('Pembayaran berhasil. Terima kasih!');
+          await API.lookupOrder(order.code, order.phone);
+          location.hash = '#/struk/' + encodeURIComponent(order.code);
+        },
+
+        onPending: async function () {
+          showToast('Pembayaran belum selesai. Silakan ikuti instruksi pembayaran.');
+          await API.lookupOrder(order.code, order.phone);
+          location.hash = '#/struk/' + encodeURIComponent(order.code);
+        },
+
+        onError: function () {
+          showToast('Pembayaran gagal. Kamu bisa mencoba lagi.');
+          location.hash = '#/dibuat/' + encodeURIComponent(order.code);
+        },
+
+        onClose: function () {
+          showToast('Popup pembayaran ditutup. Pesananmu masih tersimpan.');
+          location.hash = '#/dibuat/' + encodeURIComponent(order.code);
+        },
+      });
+
     } catch (error) {
       errorBox.textContent = error.message;
     }
+
   };
 }
-
-/* Ubah label RajaOngkir menjadi nama wilayah rapi + kode pos.
- * "KLATAK, KALIPURO, BANYUWANGI, JAWA TIMUR, 68421" -> { area: "Klatak, Kalipuro, Banyuwangi, Jawa Timur", zip: "68421" } */
 function parseDestination(destination) {
   const zip = String(destination.zip_code || '').trim();
   const area = String(destination.label || '')
@@ -1102,10 +1186,9 @@ function parseDestination(destination) {
 
 /*
  * Pilih wilayah tujuan + hitung ongkir.
- * Alurnya: cari kecamatan/kelurahan -> pilih dari daftar -> wilayah terkunci (tampil sebagai kartu, bisa "Ubah")
+ * Alurnya: cari kecamatan/kelurahan -> pilih dari daftar -> wilayah terkunci (bisa "Ubah")
  * -> ongkir semua kurir muncul -> pembeli memilih layanan.
- * Kota & kode pos diisi otomatis dari wilayah yang dipilih (tidak diketik pembeli). Kolom manualnya hanya
- * muncul kalau RajaOngkir tidak bisa dihubungi, atau kode pos wilayah tidak tersedia.
+ * Kota & kode pos diisi otomatis. Kalau RajaOngkir bermasalah, pesanan kirim tidak bisa dibuat.
  */
 function bindShipping(form) {
   const search = $('#shs');
@@ -1115,7 +1198,6 @@ function bindShipping(form) {
   const suggestions = $('#shsug');
   const results = $('#shres');
   const picked = $('#shpick');
-  const manual = $('#shmanual');
 
   let timer = null;
   let searchSeq = 0; // penanda pencarian terbaru, supaya hasil lama tidak menimpa yang baru
@@ -1125,7 +1207,6 @@ function bindShipping(form) {
 
   shippingDestination = null;
   shippingChoice = null;
-  shippingFailed = false;
 
   const setArea = (area, zip) => {
     form.elements.city.value = area;
@@ -1143,16 +1224,16 @@ function bindShipping(form) {
     const mine = ++costSeq;
     shippingChoice = null;
     renderTotals();
+    results.onclick = null;
     results.innerHTML = '<p class="ck-note">Menghitung ongkir…</p>';
 
     try {
       const list = await API.shippingCost(shippingDestination.id, cartWeight(), SHIPPING_COURIERS);
       if (mine !== costSeq) return;
 
-      shippingFailed = false;
-      // Layanan trucking (JTR) disembunyikan karena untuk barang berat
+      // Buang JTR (trucking, untuk barang berat) dan layanan dengan ongkir Rp0
       const services = list
-        .filter((s) => !String(s.service).toUpperCase().startsWith('JTR'))
+        .filter((s) => !String(s.service).toUpperCase().startsWith('JTR') && Number(s.cost) > 0)
         .sort((a, b) => a.cost - b.cost);
 
       if (!services.length) {
@@ -1183,8 +1264,10 @@ function bindShipping(form) {
       };
     } catch (error) {
       if (mine !== costSeq) return;
-      shippingFailed = true;
-      results.innerHTML = '<p class="ck-note">Ongkir belum bisa dihitung otomatis. Kamu tetap bisa membuat pesanan, admin akan menetapkan ongkirnya.</p>';
+
+      shippingChoice = null;
+      renderTotals();
+      results.innerHTML = '<p class="ck-note">Ongkir belum bisa dihitung. Tekan "Ubah" lalu pilih wilayah lagi beberapa saat lagi.</p>';
     }
   }
 
@@ -1198,7 +1281,6 @@ function bindShipping(form) {
     closeList();
 
     shippingDestination = destination;
-    shippingFailed = false;
 
     $('#shpl').textContent = area;
     $('#shpz').textContent = zipOk ? 'Kode pos ' + zip : '';
@@ -1206,7 +1288,14 @@ function bindShipping(form) {
     box.hidden = true;
 
     setArea(area, zipOk ? zip : '');
-    manual.hidden = zipOk; // kode pos tidak tersedia dari RajaOngkir: pembeli mengisinya sendiri
+
+    if (!zipOk) {
+      costSeq++;
+      shippingChoice = null;
+      renderTotals();
+      results.innerHTML = '<p class="ck-note">Wilayah ini belum punya kode pos. Tekan "Ubah" lalu pilih wilayah lain.</p>';
+      return;
+    }
 
     loadCosts();
   }
@@ -1216,10 +1305,8 @@ function bindShipping(form) {
     costSeq++;
     shippingDestination = null;
     shippingChoice = null;
-    shippingFailed = false;
     setArea('', '');
     results.innerHTML = '';
-    manual.hidden = true;
     picked.hidden = true;
     box.hidden = false;
     renderTotals();
@@ -1230,11 +1317,11 @@ function bindShipping(form) {
   search.addEventListener('input', () => {
     clearTimeout(timer);
     closeList();
+    const mine = ++searchSeq; // batalkan juga hasil lama kalau ketikan dipendekkan
 
     const q = search.value.trim();
     if (q.length < 3) return;
 
-    const mine = ++searchSeq;
     suggestions.innerHTML = '<p class="shmsg">Mencari…</p>';
 
     timer = setTimeout(async () => {
@@ -1242,8 +1329,6 @@ function bindShipping(form) {
         const list = await API.searchDestination(q);
         if (mine !== searchSeq) return;
 
-        shippingFailed = false;
-        manual.hidden = true;
         items = list;
         active = -1;
         search.setAttribute('aria-expanded', list.length ? 'true' : 'false');
@@ -1253,11 +1338,8 @@ function bindShipping(form) {
       } catch (error) {
         if (mine !== searchSeq) return;
 
-        // RajaOngkir tidak bisa dihubungi: pembeli mengetik kota & kode pos, admin menetapkan ongkir
-        shippingFailed = true;
-        manual.hidden = false;
         items = [];
-        suggestions.innerHTML = '<p class="shmsg">Pencarian lokasi sedang bermasalah. Isi kota dan kode pos di bawah, admin akan menetapkan ongkirnya.</p>';
+        suggestions.innerHTML = '<p class="shmsg">Pencarian lokasi sedang bermasalah. Silakan coba lagi beberapa saat.</p>';
       }
     }, 400);
   });

@@ -47,10 +47,11 @@ class StoreController extends Controller
             'lines.*.variantId' => 'required|integer|exists:product_variants,id',
             'lines.*.qty' => 'required|integer|min:1|max:99',
             'voucher' => 'nullable|string|max:30',
-            // Pilihan ongkir (opsional). Harganya TIDAK dipercaya dari browser, dihitung ulang di server.
-            'shipping_destination_id' => 'nullable|integer',
-            'shipping_courier' => 'nullable|string|max:20',
-            'shipping_service' => 'nullable|string|max:30',
+            // Pengiriman wajib memiliki pilihan tujuan, kurir, dan layanan.
+            // Biaya tetap dihitung ulang oleh server, bukan mengambil harga dari browser.
+            'shipping_destination_id' => 'required_if:delivery,kirim|nullable|integer|min:1',
+            'shipping_courier' => 'required_if:delivery,kirim|nullable|string|max:20',
+            'shipping_service' => 'required_if:delivery,kirim|nullable|string|max:30',
         ]);
 
         // Hitung estimasi ongkir SEBELUM transaksi database, supaya panggilan ke RajaOngkir
@@ -86,20 +87,24 @@ class StoreController extends Controller
 
                 $discount = $voucher->discountFor($sub);
                 $voucherCode = $voucher->code;
-                $voucher->increment('used_count');
+                // used_count ditambah setelah pembayaran berhasil, bukan saat pesanan baru dibuat.
             }
 
             $kirim = $d['delivery'] === 'kirim';
 
-            // Ongkir otomatis: kalau pembeli memilih layanan kurir dan server berhasil memverifikasinya,
-            // ongkir langsung masuk total dan pesanan langsung menunggu pembayaran.
-            // Kalau tidak ada pilihan (RajaOngkir sedang gangguan), alurnya kembali manual: admin menetapkan ongkir.
-            $autoShip = $kirim && $shipping['shipping_estimate'] !== null;
-            $fee = $autoShip ? $shipping['shipping_estimate'] : 0;
+            // Pengiriman kurir harus memiliki hasil perhitungan RajaOngkir yang valid.
+            // Tidak ada lagi alur menunggu ongkir atau penetapan ongkir oleh admin.
+            if ($kirim && $shipping['shipping_estimate'] === null) {
+                throw ValidationException::withMessages([
+                    'shipping' => 'Pilih tujuan, kurir, dan layanan pengiriman terlebih dahulu.',
+                ]);
+            }
+
+            $fee = $kirim ? (int) $shipping['shipping_estimate'] : 0;
 
             $o = Order::create([
                 'code' => Order::newCode('online'),
-                'status' => ($kirim && !$autoShip) ? 'menunggu_ongkir' : 'menunggu_bayar',
+                'status' => 'menunggu_bayar',
                 'customer_name' => $d['name'], 'phone' => $d['phone'], 'delivery_method' => $d['delivery'],
                 'address' => $kirim ? $d['address'] : null, 'city' => $kirim ? $d['city'] : null,
                 'postal_code' => $kirim ? $d['postal'] : null, 'subtotal' => $sub,
@@ -108,7 +113,60 @@ class StoreController extends Controller
             ] + $shipping);
             $o->items()->createMany($items);
             return $o->fresh('items');
+       
         });
+
+        /*
+         * Buat transaksi pembayaran Midtrans setelah pesanan tersimpan.
+         */
+        try {
+            \Midtrans\Config::$serverKey = config('services.midtrans.server_key');
+            \Midtrans\Config::$isProduction = (bool) config('services.midtrans.is_production');
+            \Midtrans\Config::$isSanitized = (bool) config('services.midtrans.is_sanitized');
+            \Midtrans\Config::$is3ds = (bool) config('services.midtrans.is_3ds');
+
+            $params = [
+                'transaction_details' => [
+                    'order_id' => $order->code,
+                    'gross_amount' => (int) $order->total,
+                ],
+
+                'customer_details' => [
+                    'first_name' => $order->customer_name,
+                    'phone' => $order->phone,
+                ],
+
+                // Total dibuat sebagai satu item agar nilainya
+                // selalu sama dengan total pesanan di database.
+                'item_details' => [
+                    [
+                        'id' => $order->code,
+                        'price' => (int) $order->total,
+                        'quantity' => 1,
+                        'name' => 'Pembayaran Pesanan SAEVÉ',
+                    ],
+                ],
+            ];
+
+            $snap = \Midtrans\Snap::createTransaction($params);
+
+            $order->update([
+                'payment_method' => 'midtrans',
+                'payment_status' => 'pending',
+                'snap_token' => $snap->token,
+                'snap_redirect_url' => $snap->redirect_url,
+            ]);
+
+            $order->refresh();
+
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'message' => 'Pesanan berhasil dibuat, tetapi pembayaran gagal disiapkan. Silakan coba lagi.',
+                'code' => $order->code,
+            ], 502);
+        }
 
         return response()->json($this->orderJson($order), 201);
     }
@@ -205,8 +263,8 @@ class StoreController extends Controller
 
     /*
      * Hitung ulang ongkir pilihan pembeli lewat RajaOngkir.
-     * - Pilihan tidak diisi: pesanan dibuat tanpa ongkir otomatis (admin menetapkan manual).
-     * - Pilihan diisi tapi gagal diverifikasi: ditolak dengan pesan, supaya total tidak berbeda dari yang dilihat pembeli.
+     * Pengiriman kurir wajib memiliki pilihan yang lengkap dan berhasil diverifikasi.
+     * Pickup tidak memerlukan ongkir.
      */
     private function estimateShipping(array $d, RajaOngkirService $ro): array
     {
@@ -215,13 +273,19 @@ class StoreController extends Controller
             'shipping_service' => null, 'shipping_etd' => null, 'shipping_estimate' => null,
         ];
 
+        if ($d['delivery'] === 'pickup') {
+            return $none;
+        }
+
+        // Pengaman tambahan jika method ini dipanggil tanpa melewati validasi store().
         if (
-            $d['delivery'] !== 'kirim'
-            || empty($d['shipping_destination_id'])
+            empty($d['shipping_destination_id'])
             || empty($d['shipping_courier'])
             || empty($d['shipping_service'])
         ) {
-            return $none;
+            throw ValidationException::withMessages([
+                'shipping' => 'Pilih tujuan, kurir, dan layanan pengiriman terlebih dahulu.',
+            ]);
         }
 
         try {
@@ -272,6 +336,10 @@ class StoreController extends Controller
                 'productName' => $i->product_name, 'color' => $i->color, 'size' => $i->size,
                 'qty' => $i->qty, 'unitPrice' => $i->unit_price,
             ])->values(),
+            'paymentMethod' => $o->payment_method,
+            'paymentStatus' => $o->payment_status,
+            'snapToken' => $o->snap_token,
+            'snapRedirectUrl' => $o->snap_redirect_url,
         ];
     }
 }

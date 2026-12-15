@@ -30,10 +30,19 @@
     </a>
     <div id="toast" class="toast"></div>
 
-    {{-- Urutan penting: pdf.js -> common -> api -> app --}}
+    
+   {{-- Urutan penting: pdf.js -> common -> api -> Snap.js -> app --}}
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="{{ asset('saeve/js/common.js') }}"></script>
     <script src="{{ asset('saeve/js/api.js') }}?v={{ filemtime(public_path('saeve/js/api.js')) }}"></script>
-    <script src="{{ asset('saeve/js/app.js') }}?v={{ filemtime(public_path('saeve/js/app.js')) }}"></script>>
+
+    {{-- Midtrans Sandbox --}}
+    <script
+        src="https://app.sandbox.midtrans.com/snap/snap.js"
+        data-client-key="{{ config('services.midtrans.client_key') }}">
+    </script>
+
+    <script src="{{ asset('saeve/js/app.js') }}?v={{ filemtime(public_path('saeve/js/app.js')) }}"></script>
 </body>
 </html>
+
