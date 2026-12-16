@@ -26,9 +26,11 @@ class StoreController extends Controller
             'id' => $photo->id,
             'url' => Storage::disk('public')->url($photo->path),
             'color' => $photo->color,
+            'label' => $photo->label,
+            'position' => $photo->position,
             ])->values(),
             'variants' => $p->variants->map(fn ($v) => [
-                'id' => $v->id, 'color' => $v->color, 'size' => $v->size, 'stock' => $v->stock,
+                'id' => $v->id, 'sku' => $v->sku, 'color' => $v->color, 'size' => $v->size, 'stock' => $v->stock,
             ])->values(),
         ])->values();
     }
@@ -82,9 +84,10 @@ class StoreController extends Controller
             if (!empty($d['voucher'])) {
                 $voucher = Voucher::where('code', Voucher::normalize($d['voucher']))->lockForUpdate()->first();
                 if (!$voucher) throw ValidationException::withMessages(['voucher' => 'Kode voucher tidak ditemukan.']);
-                if ($problem = $voucher->problem($sub, 'online')) throw ValidationException::withMessages(['voucher' => $problem]);
+                $base = ($voucher->category || $voucher->product_ids) ? $this->subtotalFor($d['lines'], $voucher->category, $voucher->product_ids) : $sub;
+                if ($problem = $voucher->problem($base, 'online')) throw ValidationException::withMessages(['voucher' => $problem]);
 
-                $discount = $voucher->discountFor($sub);
+                $discount = $voucher->discountFor($base);
                 $voucherCode = $voucher->code;
                 $voucher->increment('used_count');
             }
@@ -123,14 +126,14 @@ class StoreController extends Controller
             'lines.*.qty' => 'required|integer|min:1|max:99',
         ]);
 
-        $subtotal = $this->subtotalFor($d['lines']);
-
         $voucher = Voucher::where('code', Voucher::normalize($d['code']))->first();
         if (!$voucher) throw ValidationException::withMessages(['voucher' => 'Kode voucher tidak ditemukan.']);
+        $subtotal = $this->subtotalFor($d['lines'], $voucher->category, $voucher->product_ids);
         if ($problem = $voucher->problem($subtotal, 'online')) throw ValidationException::withMessages(['voucher' => $problem]);
 
         return [
             'code' => $voucher->code, 'type' => $voucher->type, 'value' => $voucher->value,
+            ...$this->terms($voucher),
             'subtotal' => $subtotal, 'discount' => $voucher->discountFor($subtotal),
         ];
     }
@@ -152,12 +155,14 @@ class StoreController extends Controller
         // Voucher khusus (is_public = false) tidak ditampilkan; hanya bisa dipakai lewat input kode
         return Voucher::where('is_active', true)->where('is_public', true)->get()
             ->filter(fn ($v) => $v->unusable('online') === null)
-            ->map(function ($v) use ($subtotal) {
+            ->map(function ($v) use ($d) {
+                $subtotal = $this->subtotalFor($d['lines'], $v->category, $v->product_ids);
                 $short = $v->min_spend - $subtotal;
                 $eligible = $short <= 0;
 
                 return [
                     'code' => $v->code, 'type' => $v->type, 'value' => $v->value,
+                    ...$this->terms($v),
                     'minSpend' => $v->min_spend,
                     'endsAt' => $v->ends_at?->format('Y-m-d'),
                     'remaining' => $v->usage_limit === null ? null : max(0, $v->usage_limit - $v->used_count),
@@ -171,7 +176,7 @@ class StoreController extends Controller
     }
 
     /* Subtotal (harga x jumlah) dari baris keranjang, dihitung dari harga di database. */
-    private function subtotalFor(array $lines): int
+    private function subtotalFor(array $lines, ?string $category = null, ?array $productIds = null): int
     {
         $qty = [];
         foreach ($lines as $l) {
@@ -180,6 +185,8 @@ class StoreController extends Controller
 
         $subtotal = 0;
         foreach (ProductVariant::with('product')->whereIn('id', array_keys($qty))->get() as $v) {
+            if ($category && $v->product->category !== $category) continue;
+            if ($productIds && !in_array($v->product_id, $productIds)) continue;
             $subtotal += $v->product->price * $qty[$v->id];
         }
 
@@ -257,13 +264,50 @@ class StoreController extends Controller
         return $this->orderJson($o);
     }
 
+    /* Pembeli mengonfirmasi barang sudah diterima. Hanya untuk pesanan yang sudah dikirim / siap diambil. */
+    public function complete(Request $r)
+    {
+        $r->validate(['code' => 'required|string', 'phone' => 'required|string']);
+        $o = Order::where('code', strtoupper(trim($r->code)))->first();
+        if (!$o || $o->phone !== preg_replace('/\D/', '', $r->phone)) {
+            return response()->json(['message' => 'Pesanan tidak ditemukan'], 404);
+        }
+        if (!in_array($o->status, ['dikirim', 'siap_ambil'], true)) {
+            return response()->json(['message' => 'Pesanan ini belum bisa dikonfirmasi selesai.'], 422);
+        }
+        $o->update(['status' => 'selesai']);
+
+        return ['ok' => true];
+    }
+
+    private function terms(Voucher $v): array
+    {
+        return [
+            'minSpend' => $v->min_spend, 'category' => $v->category, 'productIds' => $v->product_ids ?? [],
+            'endsAt' => $v->ends_at?->format('Y-m-d'),
+            'remaining' => $v->usage_limit === null ? null : max(0, $v->usage_limit - $v->used_count),
+        ];
+    }
+
+    /* Pengaturan hero beranda + voucher publik yang disorot */
+    public function hero()
+    {
+        $hero = json_decode(DB::table('settings')->where('key', 'hero')->value('value') ?? '{}', true);
+        $codes = $hero['codes'] ?? [];
+        $promos = Voucher::where('is_active', true)->where('is_public', true)->get()
+            ->filter(fn ($v) => $v->unusable('online') === null && (!$codes || in_array($v->code, $codes)))
+            ->map(fn ($v) => ['code' => $v->code, 'type' => $v->type, 'value' => $v->value] + $this->terms($v))->values();
+
+        return ['cards' => $hero['cards'] ?? [], 'codes' => $codes, 'promos' => $promos];
+    }
+
     private function orderJson(Order $o): array
     {
         return [
             'code' => $o->code, 'status' => $o->status, 'name' => $o->customer_name, 'phone' => $o->phone,
             'delivery' => $o->delivery_method, 'address' => $o->address, 'city' => $o->city,
             'subtotal' => $o->subtotal, 'shippingFee' => $o->shipping_fee, 'total' => $o->total,
-            'voucherCode' => $o->voucher_code, 'discount' => (int) $o->discount,
+            'voucherCode' => $o->voucher_code, 'trackingNumber' => $o->tracking_number, 'discount' => (int) $o->discount,
             'shippingCourier' => $o->shipping_courier, 'shippingService' => $o->shipping_service,
             'shippingEtd' => $o->shipping_etd,
             'shippingEstimate' => $o->shipping_estimate === null ? null : (int) $o->shipping_estimate,

@@ -1,62 +1,592 @@
-/* ===== Dasar halaman staf ===== */
-main {
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Poppins:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap");
+:root {
+  --ink: #756e66;
+  --ivory: #f2ece1;
+  --paper: #faf7f2;
+  --soft: #e6ddd0;
+  --beige: #e6ddd0;
+  --gold: #9c8a78;
+  --gl: #9c8a78;
+  --maroon: #b4534a;
+  --mut: #756e66;
+  --body: #2c2825;
+  --line: rgba(181, 164, 146, 0.55);
+  --f-ui: "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-brand: "Cormorant Garamond", Georgia, serif;
+  --head: #2c2825;
+  --btn: #9c8a78;
+  --btn-hover: #756e66;
+  --ok: #5e7a65;
+  --on-dark: #faf7f2;
+  --sh: 0 12px 32px rgba(44, 40, 37, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body:where(:not([data-page="admin"])) {
+  margin: 0;
+  background: var(--ivory);
+  color: var(--body);
+  font: 1.1rem/1.5 var(--f-ui);
+  font-size-adjust: 0.47;
+  padding-bottom: 90px;
+}
+
+:where(body:not([data-page="admin"])) a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:where(body:not([data-page="admin"])) button,
+:where(body:not([data-page="admin"])) input,
+:where(body:not([data-page="admin"])) select,
+:where(body:not([data-page="admin"])) textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:where(body:not([data-page="admin"])) .logo {
+  font-family: var(--f-brand);
+  font-size-adjust: none;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+:where(body:not([data-page="admin"])) main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 16px;
+}
+
+:where(body:not([data-page="admin"])) h1,
+:where(body:not([data-page="admin"])) h2 {
+  color: var(--gold);
+  font-weight: 500;
+  margin: 6px 0;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+:where(body:not([data-page="admin"])) h1 {
+  font-size: clamp(1.8rem, 3vw, 2.2rem);
+  margin: 0;
+}
+
+:where(body:not([data-page="admin"])) h2 {
+  font-size: 1.8rem;
+}
+
+:where(body:not([data-page="admin"])) .top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--ink);
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 32px;
+}
+
+:where(body:not([data-page="admin"])) .logo {
+  color: var(--on-dark);
+  letter-spacing: 0.4em;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+:where(body:not([data-page="admin"])) .top .logo {
+  padding-left: 0.45em;
+  font-size: 2.1rem;
+  letter-spacing: 0.45em;
+}
+
+:where(body:not([data-page="admin"])) .hd {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+:where(body:not([data-page="admin"])) .eb {
+  font-size: 0.75rem;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+
+:where(body:not([data-page="admin"])) .rule {
+  width: 90px;
+  height: 1px;
+  margin: 8px auto 10px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
+:where(body:not([data-page="admin"])) .sub {
+  font-style: italic;
+  color: var(--mut);
+}
+
+:where(body:not([data-page="admin"])) .hd .sub {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+:where(body:not([data-page="admin"])) .left {
+  text-align: left;
+}
+
+:where(body:not([data-page="admin"])) .small {
+  font-size: 0.9rem;
+}
+
+:where(body:not([data-page="admin"])) .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  padding: 10px 22px;
+  background: transparent;
+  color: var(--gold);
+  cursor: pointer;
+  letter-spacing: 0.08em;
+}
+
+:where(body:not([data-page="admin"])) .btn:hover {
+  background: var(--gl);
+  color: var(--on-dark);
+}
+
+:where(body:not([data-page="admin"])) .btn.pri {
+  background: var(--ink);
+  color: var(--on-dark);
+  border-color: var(--ink);
+}
+
+:where(body:not([data-page="admin"])) .btn.pri:hover {
+  background: #756e66;
+  color: var(--on-dark);
+}
+
+:where(body:not([data-page="admin"])) .btn.sm {
+  padding: 2px 10px;
+}
+
+:where(body:not([data-page="admin"])) .btn.block {
+  width: 100%;
+}
+
+:where(body:not([data-page="admin"])) .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+:where(body:not([data-page="admin"])) .pill {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 18px;
+  background: none;
+  cursor: pointer;
+}
+
+:where(body:not([data-page="admin"])) .pill.on {
+  background: var(--ink);
+  color: var(--on-dark);
+  border-color: var(--ink);
+}
+
+:where(body:not([data-page="admin"])) .grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+
+:where(body:not([data-page="admin"])) .card {
+  display: block;
+}
+
+:where(body:not([data-page="admin"])) .card h3 {
+  margin: 10px 0 0;
+  font-weight: 600;
+  font-size: 1.15rem;
+}
+
+:where(body:not([data-page="admin"])) .price {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(body:not([data-page="admin"])) .price.lg {
+  font-size: 1.5rem;
+}
+
+:where(body:not([data-page="admin"])) .tag {
+  font-size: 0.72rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--maroon);
+}
+
+:where(body:not([data-page="admin"])) .row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+
+:where(body:not([data-page="admin"])) .box {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 18px;
+}
+
+:where(body:not([data-page="admin"])) .fl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 0.9rem;
+  color: var(--mut);
+}
+
+:where(body:not([data-page="admin"])) .fl input,
+:where(body:not([data-page="admin"])) .fl select {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 1.05rem;
+}
+
+:where(body:not([data-page="admin"])) .err {
+  color: var(--maroon);
+  font-size: 0.9rem;
+}
+
+:where(body:not([data-page="admin"])) .sum {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+:where(body:not([data-page="admin"])) .sum.t {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  color: var(--gold);
+  font-size: 1.3rem;
+}
+
+:where(body:not([data-page="admin"])) .toast {
+  z-index: 30;
+  position: fixed;
+  left: 50%;
+  bottom: 80px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--on-dark);
+  padding: 10px 18px;
+  border-radius: 999px;
+  opacity: 0;
+  transition: 0.2s;
+  pointer-events: none;
+}
+
+:where(body:not([data-page="admin"])) .toast.on {
+  opacity: 1;
+}
+
+:where(body:not([data-page="admin"])) .rc {
+  max-width: 380px;
+  margin: 0 auto;
+  background: #faf7f2;
+  box-shadow: var(--sh);
+  padding: 26px 24px;
+  position: relative;
+  text-align: center;
+  border: 1px solid var(--line);
+}
+
+:where(body:not([data-page="admin"])) .rc .logo {
+  display: block;
+  font-size: 1.6rem;
+  color: var(--gold);
+}
+
+:where(body:not([data-page="admin"])) .rc hr {
+  border: 0;
+  border-top: 1px dashed var(--gl);
+  margin: 14px 0;
+}
+
+:where(body:not([data-page="admin"])) .rc .sum {
+  text-align: left;
+}
+
+:where(body:not([data-page="admin"])) .rc-contact {
+  font-size: 0.8rem;
+  color: var(--mut);
+}
+
+:where(body:not([data-page="admin"])) .stamp {
+  position: absolute;
+  right: 18px;
+  bottom: 110px;
+  transform: rotate(-8deg);
+  border: 2px solid var(--maroon);
+  color: var(--maroon);
+  padding: 2px 12px;
+  letter-spacing: 0.2em;
+  opacity: 0.55;
+  font-weight: 600;
+}
+
+:where(body:not([data-page="admin"])) .wa {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 260px;
+  padding: 12px 24px;
+  border: 1px solid var(--gl);
+  border-radius: 14px;
+  transition: 0.2s;
+}
+
+:where(body:not([data-page="admin"])) .wa:hover {
+  background: #faf7f2;
+  box-shadow: var(--sh);
+}
+
+:where(body:not([data-page="admin"])) .wa svg {
+  width: 34px;
+  height: 34px;
+  fill: var(--gl);
+  flex: none;
+}
+
+:where(body:not([data-page="admin"])) .wa b {
+  display: block;
+  font-weight: 500;
+  color: var(--gold);
+  font-size: 1.05rem;
+}
+
+:where(body:not([data-page="admin"])) .wa span {
+  color: var(--mut);
+  font-size: 1.05rem;
+  letter-spacing: 0.03em;
+}
+
+:where(body:not([data-page="admin"])) .qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 12px;
+  border: 1px solid var(--gl);
+  border-radius: 999px;
+  font-size: 0.95rem;
+  color: var(--mut);
+}
+
+:where(body:not([data-page="admin"])) .qty button {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+:where(body:not([data-page="admin"])) .qty span {
+  min-width: 1.2em;
+  text-align: center;
+}
+
+:root {
+  --copper: #b5a492;
+}
+
+@media (max-width: 760px) {
+  :where(body:not([data-page="admin"])) .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 1100px) {
+  :where(body:not([data-page="admin"])) .top {
+    justify-content: space-between;
+  }
+
+
+  :where(body:not([data-page="admin"])) .top .logo {
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  :where(body:not([data-page="admin"])) .top {
+    height: 56px;
+    padding: 0 16px;
+  }
+
+
+  :where(body:not([data-page="admin"])) .top .logo {
+    font-size: 1.3rem;
+    letter-spacing: 0.3em;
+  }
+}
+
+@media (max-width: 400px) {
+  :where(body:not([data-page="admin"])) .top {
+    padding: 0 12px;
+  }
+
+
+  :where(body:not([data-page="admin"])) .top .logo {
+    font-size: 1.1rem;
+    letter-spacing: 0.2em;
+  }
+}
+
+@media print {
+  :where(body:not([data-page="admin"])) .top,
+  :where(body:not([data-page="admin"])) .toast {
+    display: none;
+  }
+
+
+  body:where(:not([data-page="admin"])) {
+    background: #faf7f2;
+  }
+
+
+  :where(body:not([data-page="admin"])) .rc {
+    box-shadow: none;
+  }
+}
+
+:where(body:not([data-page="admin"])) .rc-note {
+  margin: 2px 0 10px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--mut);
+}
+
+body:where(:not([data-page="admin"])) {
+  font-weight: 500;
+}
+
+:where(body:not([data-page="admin"])) h1,
+:where(body:not([data-page="admin"])) h2,
+:where(body:not([data-page="admin"])) h3 {
+  color: var(--head);
+  font-weight: 600;
+}
+
+:where(body:not([data-page="admin"])) b,
+:where(body:not([data-page="admin"])) strong {
+  font-weight: 600;
+}
+
+:where(body:not([data-page="admin"])) .top {
+  background: var(--beige);
+  border-bottom: 1px solid var(--line);
+}
+
+:where(body:not([data-page="admin"])) .logo {
+  color: var(--head);
+}
+
+:where(body:not([data-page="admin"])) .rc .logo {
+  color: var(--head);
+}
+
+:where(body:not([data-page="admin"])) .btn.pri,
+:where(body:not([data-page="admin"])) .pill.on {
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--on-dark);
+}
+
+:where(body:not([data-page="admin"])) .btn:hover,
+:where(body:not([data-page="admin"])) .btn.pri:hover {
+  background: var(--btn-hover);
+  border-color: var(--btn-hover);
+  color: var(--on-dark);
+}
+
+:where(body:not([data-page="admin"])) .btn {
+  color: var(--btn-hover);
+  border-color: var(--btn);
+}
+
+:where(body:not([data-page="admin"])) .price,
+:where(body:not([data-page="admin"])) .sum.t,
+:where(body:not([data-page="admin"])) .wa b {
+  color: var(--head);
+}
+
+:where(body:not([data-page="admin"])) .qty button {
+  color: var(--btn-hover);
+}
+
+:where(body:not([data-page="admin"])) main {
   max-width: 1100px;
 }
 
-main.narrow {
+:where(body:not([data-page="admin"])) main.narrow {
   max-width: 420px;
 }
 
-h1.l,
-h2.l {
+:where(body:not([data-page="admin"])) h1.l,
+:where(body:not([data-page="admin"])) h2.l {
   text-align: left;
   margin: 0;
 }
 
-h2.l {
+:where(body:not([data-page="admin"])) h2.l {
   font-size: 1.5rem;
 }
 
-form.nav {
+:where(body:not([data-page="admin"])) form.nav {
   display: flex;
   justify-content: flex-end;
   margin: 0;
 }
 
-.top button {
+:where(body:not([data-page="admin"])) .top button {
   background: none;
   border: 0;
   color: var(--on-dark);
   font: inherit;
-  font-size: .8rem;
-  letter-spacing: .2em;
+  font-size: 0.8rem;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
   cursor: pointer;
 }
 
-.box {
+:where(body:not([data-page="admin"])) .box {
   margin-bottom: 12px;
 }
 
-.box .btn {
+:where(body:not([data-page="admin"])) .box .btn {
   margin: 6px 6px 0 0;
 }
 
-.pills.left {
-  justify-content: flex-start;
-  margin: 14px 0;
-}
-
-.tabs {
+:where(body:not([data-page="admin"])) .tabs {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   margin: 18px 0 22px;
 }
 
-
-/* ===== Header staf (admin & kasir, sesuai Figma) ===== */
-body[data-page="admin"] .top,
 body[data-page="kasir"] .top,
 body[data-page="login"] .top {
   display: grid;
@@ -65,455 +595,61 @@ body[data-page="login"] .top {
   padding: 0 32px;
 }
 
-body[data-page="admin"] .top .nav,
 body[data-page="kasir"] .top .nav,
 body[data-page="login"] .top .nav {
   justify-self: start;
   color: var(--on-dark);
   font-size: 1.5rem;
-  letter-spacing: .35em;
+  letter-spacing: 0.35em;
   text-transform: uppercase;
 }
 
-body[data-page="admin"] .top form.nav,
 body[data-page="kasir"] .top form.nav,
 body[data-page="login"] .top form.nav {
   justify-self: end;
 }
 
-body[data-page="admin"] .top .logo,
 body[data-page="kasir"] .top .logo,
 body[data-page="login"] .top .logo {
-  padding-left: .45em; /* mengimbangi spasi huruf di ujung supaya logo benar-benar di tengah */
+  padding-left: 0.45em;
   font-size: 2.1rem;
-  letter-spacing: .45em;
+  letter-spacing: 0.45em;
 }
 
-body[data-page="admin"] .top button,
 body[data-page="kasir"] .top button,
 body[data-page="login"] .top button {
-  margin-right: -.3em;
+  margin-right: -0.3em;
   font-size: 1.05rem;
   font-weight: 400;
-  letter-spacing: .3em;
+  letter-spacing: 0.3em;
 }
 
-.adm-tabs {
-  display: flex;
-  gap: 36px;
-  padding: 0 40px;
-  background: var(--ink);
-  border-top: 1px solid rgba(250, 247, 242, .3); /* garis tipis di bawah header */
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.adm-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.adm-tab {
-  flex: none;
-  height: 46px;
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 4px solid transparent;
-  background: none;
-  color: var(--on-dark);
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: .2em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.adm-tab:hover {
-  color: #FAF7F2;
-}
-
-.adm-tab.on {
-  border-bottom-color: var(--on-dark);
-}
-
-body[data-page="admin"] main {
-  max-width: 1350px;
-  padding: 52px 40px 64px;
-}
-
-
-/* ===== Admin: daftar pesanan (kiri) ===== */
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 39fr) minmax(0, 61fr);
-  gap: 18px;
-  align-items: start;
-}
-
-.lst {
-  display: flex;
-  flex-direction: column;
-  background: var(--paper);
-  border: 1px solid rgba(181, 164, 146, .55);
-}
-
-.orow {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  padding: 18px 22px;
-  border: 0;
-  border-bottom: 1px solid rgba(181, 164, 146, .45);
-  background: var(--paper);
-  text-align: left;
-  cursor: pointer;
-}
-
-.orow:last-child {
-  border-bottom: 0;
-}
-
-.orow:hover {
-  background: var(--ivory);
-}
-
-.orow.on {
-  background: var(--soft);
-}
-
-.orow:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: -2px;
-}
-
-.orow-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.orow-code {
-  color: var(--gold);
-  font-weight: 600;
-  letter-spacing: .18em;
-}
-
-.orow-total,
-.orow-name,
-.orow-st {
-  color: var(--mut);
-  letter-spacing: .14em;
-}
-
-.orow-st.act {
-  color: var(--maroon);
-}
-
-.od-empty {
-  padding: 18px 22px;
-  margin: 0;
-}
-
-
-/* ===== Admin: detail pesanan (kanan) ===== */
-.od {
-  padding: 30px 24px 30px;
-  background: var(--paper);
-  border: 1px solid var(--gold);
-}
-
-.od-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 8px;
-}
-
-.od h2.od-code {
-  margin: 0;
-  font-size: 2.3rem;
-  font-weight: 500;
-  letter-spacing: .16em;
-  color: var(--gold);
-}
-
-.od-ch {
-  font-size: .95rem;
-  letter-spacing: .25em;
-  text-transform: uppercase;
-  color: var(--mut);
-}
-
-.od-blk {
-  margin: 26px 8px 0;
-}
-
-.od-blk:last-of-type {
-  margin-bottom: 44px;
-}
-
-.od-k {
-  font-size: 1.2rem;
-  font-weight: 700;
-  letter-spacing: .14em;
-  color: var(--ink);
-}
-
-.od-v {
-  margin-top: 4px;
-  font-size: 1.2rem;
-  letter-spacing: .14em;
-  color: var(--mut);
-}
-
-.od-m {
-  margin-top: 2px;
-  font-size: .95rem;
-  letter-spacing: .06em;
-  color: var(--mut);
-}
-
-.od-items {
-  padding: 22px 10px 14px;
-  border-top: 1px solid var(--gold);
-  border-bottom: 1px solid var(--gold);
-}
-
-.od-item {
-  padding-bottom: 10px;
-}
-
-.od-line {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
-  font-size: 1.15rem;
-  letter-spacing: .14em;
-  color: var(--mut);
-}
-
-.od-line.t {
-  color: var(--gold);
-}
-
-.od-var {
-  margin-top: 2px;
-  font-size: .95rem;
-  letter-spacing: .12em;
-  color: var(--mut);
-}
-
-.od-warn {
-  margin-left: 6px;
-  color: var(--maroon);
-  letter-spacing: .05em;
-}
-
-.od-sums {
-  padding: 22px 10px 0;
-}
-
-.od-lbl {
-  margin: 30px 10px 12px;
-  font-size: 1.15rem;
-  letter-spacing: .22em;
-  text-transform: uppercase;
-  color: var(--mut);
-}
-
-.od-ctl {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 250px;
-  align-items: center;
-  gap: 28px;
-  padding: 0 10px;
-}
-
-.od-in {
-  display: block;
-  width: 100%;
-  height: 60px;
-  padding: 0 24px;
-  border: 1px solid var(--copper);
-  border-radius: 16px;
-  background: var(--ivory);
-  font: inherit;
-  color: var(--body);
-}
-
-.od-in:focus {
-  outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
-}
-
-.od-sel {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 56px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 22px center;
-  background-size: 22px;
-  cursor: pointer;
-}
-
-.od-sel:disabled {
-  opacity: .6;
-  cursor: not-allowed;
-}
-
-.od-btn {
-  height: 50px;
-  padding: 0 16px;
-  border: 1px solid var(--copper);
-  border-radius: 999px;
-  background: var(--paper);
-  color: var(--gold);
-  font-size: 1.05rem;
-  letter-spacing: .2em;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.od-btn:hover:not(:disabled) {
-  background: var(--ivory);
-}
-
-.od-btn.pri {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--on-dark);
-}
-
-.od-btn.pri:hover:not(:disabled) {
-  background: #756E66;
-}
-
-.od-btn.gray {
-  border-color: #B5A492;
-  background: #B5A492;
-  color: #FAF7F2;
-  text-transform: uppercase;
-}
-
-.od-btn.gray:not(:disabled) {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--on-dark);
-}
-
-.od-btn.gray:hover:not(:disabled) {
-  background: #756E66;
-}
-
-.od-btn:disabled {
-  cursor: not-allowed;
-}
-
-.od-btn:focus-visible,
-.od-link:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
-
-.od-pay {
-  margin-top: 26px;
-}
-
-.od-paytxt {
-  font-size: 1.2rem;
-  letter-spacing: .02em;
-  color: var(--mut);
-}
-
-.od-hint {
-  margin: 8px 10px 0;
-  font-size: .95rem;
-  font-style: italic;
-  color: var(--mut);
-}
-
-.od .al {
-  margin: 22px 10px 0;
-}
-
-.od-link {
-  display: block;
-  margin: 28px 10px 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--gold);
-  font-size: .95rem;
-  letter-spacing: .15em;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  cursor: pointer;
-}
-
-.od + .rc {
-  margin-top: 18px;
-}
-
-/* Lencana status (dipakai di bagian lain) */
-.bd {
+:where(body:not([data-page="admin"])) .bd {
   display: inline-block;
-  font-size: .75rem;
-  letter-spacing: .05em;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 0 10px;
   color: var(--mut);
 }
 
-.bd.ok {
-  color: #5E7A65;
-  border-color: #5E7A65;
+:where(body:not([data-page="admin"])) .bd.ok {
+  color: #5e7a65;
+  border-color: #5e7a65;
 }
 
-.bd.bad {
+:where(body:not([data-page="admin"])) .bd.bad {
   color: var(--maroon);
   border-color: var(--maroon);
 }
 
-.bd.wait {
-  color: #9C8A78;
-  border-color: #9C8A78;
+:where(body:not([data-page="admin"])) .bd.wait {
+  color: #9c8a78;
+  border-color: #9c8a78;
 }
 
-/* Kotak peringatan */
-.al {
-  border: 1px solid var(--maroon);
-  border-radius: 8px;
-  padding: 10px 14px;
-  color: var(--maroon);
-  margin: 10px 0;
-}
-
-
-/* ===== Admin: produk & stok ===== */
-.vg {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.vi {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: .9rem;
-  color: var(--mut);
-}
-
-.vi input,
-.fl select,
-.srch {
+:where(body:not([data-page="admin"])) .fl select {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 10px;
@@ -521,331 +657,28 @@ body[data-page="admin"] main {
   font-size: 1rem;
 }
 
-
-/* ===== Admin: produk & stok (sesuai Figma) ===== */
-.pg-title {
-  margin: 0 0 28px;
-  font-size: clamp(2.2rem, 4vw, 3rem);
-  font-weight: 500;
-  line-height: 1.15;
-  text-align: left;
-  color: var(--gold);
-}
-
-.pc {
-  margin-bottom: 40px;
-  padding: 34px 34px 22px;
-  background: var(--paper);
-  border: 1px solid #9C8A78;
-}
-
-.pc-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 34px;
-  align-items: start;
-}
-
-.pc-thumb {
-  width: 136px;
-  height: 136px;
-  overflow: hidden;
-  border: 1px solid var(--gold);
-  border-radius: 22px;
-  background: var(--paper);
-}
-
-.pc-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.pc-info {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  min-width: 0;
-}
-
-.pc-name {
-  margin: 0;
-  font-size: 1.9rem;
-  font-weight: 500;
-  line-height: 1.2;
-  color: var(--gold);
-}
-
-.pc-cat {
-  font-size: 1.5rem;
-  color: var(--mut);
-}
-
-.pc-link {
-  padding: 0 0 4px;
-  border: 0;
-  border-bottom: 4px solid transparent;
-  background: none;
-  color: var(--gold);
-  font-size: 1.5rem;
-  cursor: pointer;
-}
-
-.pc-link.on {
-  border-bottom-color: var(--gl);
-}
-
-.pc-price {
-  font-size: 1.9rem;
-  white-space: nowrap;
-  color: var(--mut);
-}
-
-.pc-vars {
-  margin-top: 30px;
-}
-
-.ph-panel + .pc-vars {
-  margin-top: 0;
-}
-
-.pc-var {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 0;
-  border-bottom: 1px solid rgba(0, 0, 0, .14);
-  font-size: 1.4rem;
-  color: var(--mut);
-}
-
-.pc-stok {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-}
-
-.pc-stok input {
-  width: 100px;
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid var(--copper);
-  border-radius: 12px;
-  background: #F2ECE1;
-  font: inherit;
-  font-size: 1.2rem;
-  text-align: right;
-  color: var(--mut);
-}
-
-.pc-stok input:focus {
-  outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
-}
-
-/* Panel "Kelola Foto" */
-.ph-panel {
-  margin-top: 30px;
-  padding: 30px 0 34px;
-  border-top: 1px solid rgba(0, 0, 0, .14);
-}
-
-.ph-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-bottom: 22px;
-}
-
-.ph-item {
-  position: relative;
-  width: 96px;
-  height: 96px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-
-.ph-item.new {
-  border: 1px dashed var(--gold);
-}
-
-.ph-item img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.ph-x {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(117, 110, 102, .75);
-  color: #FAF7F2;
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.dz {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 224px;
-  padding: 24px;
-  border: 1px solid var(--gold);
-  background: #F2ECE1;
-  text-align: center;
-  cursor: pointer;
-}
-
-.dz.over {
-  background: #E6DDD0;
-}
-
-.dz:focus-within {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
-
-.dz svg {
-  width: 48px;
-  height: 48px;
-  margin-bottom: 8px;
-  color: #9C8A78;
-}
-
-.dz-t {
-  font-size: 1.5rem;
-  color: var(--mut);
-}
-
-.dz-s {
-  font-size: 1rem;
-  color: var(--mut);
-}
-
-.dz input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.ph-acts {
-  display: flex;
-  align-items: center;
-  gap: 40px;
-  margin-top: 24px;
-}
-
-.btn-dark {
-  height: 58px;
-  padding: 0 40px;
-  border: 1px solid var(--gold);
-  border-radius: 20px;
-  background: var(--ink);
-  color: var(--on-dark);
-  font-size: 1.5rem;
-  letter-spacing: .02em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.btn-dark:hover:not(:disabled) {
-  background: #756E66;
-}
-
-.btn-dark:disabled {
-  opacity: .45;
-  cursor: not-allowed;
-}
-
-.btn-dark:focus-visible,
-.pc-link:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 3px;
-}
-
-.ph-save {
-  min-width: 262px;
-  padding: 0 24px;
-}
-
-body[data-page="admin"] .box {
-  margin-bottom: 24px;
-}
-
-
-/* ===== Admin: laporan ===== */
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin: 16px 0;
-}
-
-.stat {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 14px 16px;
-}
-
-.stat b {
-  display: block;
-  font-size: 1.8rem;
-  color: var(--gold);
-  font-weight: 500;
-}
-
-.tw {
-  overflow-x: auto;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  margin-bottom: 16px;
-}
-
-table {
+:where(body:not([data-page="admin"])) table {
   border-collapse: collapse;
   width: 100%;
   min-width: 480px;
 }
 
-th,
-td {
+:where(body:not([data-page="admin"])) th,
+:where(body:not([data-page="admin"])) td {
   padding: 8px 12px;
   text-align: left;
   border-bottom: 1px solid var(--line);
-  font-size: .95rem;
+  font-size: 0.95rem;
 }
 
-th {
-  font-size: .72rem;
-  letter-spacing: .15em;
+:where(body:not([data-page="admin"])) th {
+  font-size: 0.72rem;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--mut);
 }
 
-
-/* ===== Kasir (POS) ===== */
-.pos {
+:where(body:not([data-page="admin"])) .pos {
   display: grid;
   grid-template-columns: 1.3fr 1fr;
   gap: 22px;
@@ -853,12 +686,7 @@ th {
   margin-top: 18px;
 }
 
-.srch {
-  width: 100%;
-  margin-bottom: 12px;
-}
-
-.pr {
+:where(body:not([data-page="admin"])) .pr {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -866,35 +694,13 @@ th {
   margin-bottom: 8px;
 }
 
-.vb {
-  margin: 6px 6px 0 0;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: none;
-  padding: 2px 12px;
-  cursor: pointer;
-  color: var(--body);
-}
-
-.vb:hover:not(:disabled) {
-  background: var(--gl);
-}
-
-/* Stok habis, atau seluruh stoknya sudah masuk transaksi: abu-abu dan tidak bisa diketuk */
-.vb:disabled {
-  border-color: #E3DDD3;
-  background: #F2ECE1;
-  color: #B5A492;
-  cursor: not-allowed;
-}
-
-.qty {
+:where(body:not([data-page="admin"])) .qty {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.qty button {
+:where(body:not([data-page="admin"])) .qty button {
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -905,22 +711,7 @@ th {
   font-size: 1rem !important;
 }
 
-.receipt-wrap {
-  max-width: 420px;
-  margin: 0 auto;
-}
-
-
-/* ===== Kasir: panel transaksi & bar bawah ===== */
-.pos-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-/* "+ Tambah barang" hanya dipakai di layar sempit */
-.pos-more {
+:where(body:not([data-page="admin"])) .pos-more {
   display: none;
   padding: 0;
   border: 0;
@@ -932,17 +723,16 @@ th {
   cursor: pointer;
 }
 
-#bill-panel {
-  scroll-margin-top: 84px; /* supaya tidak tertutup header saat di-scroll ke sini */
+:where(body:not([data-page="admin"])) #bill-panel {
+  scroll-margin-top: 84px;
 }
 
-.pos-bar {
+:where(body:not([data-page="admin"])) .pos-bar {
   display: none;
 }
 
-/* Layar lebar: panel transaksi ikut menempel di kanan saat daftar produk di-scroll */
 @media (min-width: 861px) {
-  .pos > .box {
+  :where(body:not([data-page="admin"])) .pos > .box {
     position: sticky;
     top: 84px;
     max-height: calc(100vh - 104px);
@@ -950,13 +740,13 @@ th {
   }
 }
 
-/* Layar sempit (HP, tablet tegak): tombol lebih besar + bar ringkasan di bawah layar */
 @media (max-width: 860px) {
-  .pos-more {
+  :where(body:not([data-page="admin"])) .pos-more {
     display: inline;
   }
 
-  .pos-bar:not([hidden]) {
+
+  :where(body:not([data-page="admin"])) .pos-bar:not([hidden]) {
     position: fixed;
     left: 12px;
     right: 12px;
@@ -971,10 +761,11 @@ th {
     background: var(--ink);
     color: var(--on-dark);
     box-shadow: var(--sh);
-    letter-spacing: .06em;
+    letter-spacing: 0.06em;
   }
 
-  .pos-bar-btn {
+
+  :where(body:not([data-page="admin"])) .pos-bar-btn {
     height: 42px;
     padding: 0 20px;
     border: 1px solid var(--gold);
@@ -982,179 +773,76 @@ th {
     background: var(--gl);
     color: var(--on-dark);
     font: inherit;
-    letter-spacing: .08em;
+    letter-spacing: 0.08em;
     white-space: nowrap;
     cursor: pointer;
   }
 
-  .vb {
-    min-height: 40px;
-    padding: 4px 16px;
-  }
 
-  .qty button {
+  :where(body:not([data-page="admin"])) .qty button {
     width: 38px;
     height: 38px;
   }
 
-  /* Notifikasi naik sedikit supaya tidak menimpa bar bawah */
   body[data-page="kasir"] .toast {
     bottom: 92px;
   }
 }
 
-
-/* ===== Responsif ===== */
 @media (max-width: 860px) {
-  .split,
-  .pos {
+  :where(body:not([data-page="admin"])) .pos {
     grid-template-columns: 1fr !important;
   }
 }
 
 @media (max-width: 700px) {
-  body[data-page="admin"] .top,
   body[data-page="kasir"] .top,
   body[data-page="login"] .top {
     height: 56px;
     padding: 0 16px;
   }
 
-  body[data-page="admin"] .top .nav,
+
   body[data-page="kasir"] .top .nav,
   body[data-page="login"] .top .nav {
-    font-size: .95rem;
-    letter-spacing: .2em;
+    font-size: 0.95rem;
+    letter-spacing: 0.2em;
   }
 
-  body[data-page="admin"] .top .logo,
+
   body[data-page="kasir"] .top .logo,
   body[data-page="login"] .top .logo {
-    padding-left: .3em;
+    padding-left: 0.3em;
     font-size: 1.3rem;
-    letter-spacing: .3em;
+    letter-spacing: 0.3em;
   }
 
-  body[data-page="admin"] .top button,
+
   body[data-page="kasir"] .top button,
   body[data-page="login"] .top button {
-    font-size: .8rem;
-    letter-spacing: .2em;
+    font-size: 0.8rem;
+    letter-spacing: 0.2em;
   }
 
-  .adm-tabs {
-    gap: 4px;
-    padding: 0 12px;
-  }
 
-  .adm-tab {
-    height: 42px;
-    padding: 0 10px;
-    font-size: .75rem;
-    letter-spacing: .14em;
-  }
-
-  body[data-page="admin"] main,
   body[data-page="kasir"] main {
     padding: 28px 16px 48px;
   }
 }
 
-@media (max-width: 640px) {
-  .pc {
-    padding: 18px 16px 12px;
-  }
-
-  .pc-head {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 16px;
-  }
-
-  .pc-thumb {
-    width: 88px;
-    height: 88px;
-    border-radius: 16px;
-  }
-
-  .pc-name {
-    font-size: 1.4rem;
-  }
-
-  .pc-cat,
-  .pc-link {
-    font-size: 1.15rem;
-  }
-
-  .pc-price {
-    grid-column: 1 / -1;
-    font-size: 1.4rem;
-  }
-
-  .pc-var {
-    font-size: 1.1rem;
-  }
-
-  .pc-stok {
-    gap: 10px;
-  }
-
-  .ph-acts {
-    flex-wrap: wrap;
-    gap: 20px;
-  }
-
-  .ph-save {
-    min-width: 0;
-    flex: 1;
-  }
-
-  .dz-t {
-    font-size: 1.2rem;
-  }
-
-  .stats {
-    grid-template-columns: 1fr;
-  }
-
-  .od {
-    padding: 22px 14px;
-  }
-
-  .od h2.od-code {
-    font-size: 1.8rem;
-  }
-
-  .od-head {
-    flex-wrap: wrap;
-  }
-
-  .od-ctl {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-
-  .od-btn {
-    width: 100%;
-  }
-
-  .od-pay span:empty {
-    display: none;
-  }
-}
-
-
-/* ===== Cetak struk saja (body diberi kelas .printing-rc oleh staff.js) ===== */
 @media print {
-  body.printing-rc * {
+  body:where(:not([data-page="admin"])).printing-rc * {
     visibility: hidden;
   }
 
-  body.printing-rc .rc,
-  body.printing-rc .rc * {
+
+  body:where(:not([data-page="admin"])).printing-rc .rc,
+  body:where(:not([data-page="admin"])).printing-rc .rc * {
     visibility: visible;
   }
 
-  body.printing-rc .rc {
+
+  body:where(:not([data-page="admin"])).printing-rc .rc {
     position: absolute;
     left: 0;
     top: 0;
@@ -1163,700 +851,13 @@ th {
   }
 }
 
-/* =====================================================================
-   Admin: skala tipografi seragam (Pesanan, Produk & Stok, Laporan)
-   Semua ukuran font & jarak huruf di konten admin diatur lewat variabel
-   di bawah, jadi tiap tab punya hierarki yang sama. Ubah di sini saja.
-   ===================================================================== */
-body[data-page="admin"] {
-  --t-page: 2.2rem;   /* judul halaman / kode pesanan */
-  --t-lg: 1.3rem;     /* judul bagian, nama produk, harga, angka statistik */
-  --t-md: 1.1rem;     /* teks utama */
-  --t-sm: .95rem;     /* keterangan / teks sekunder */
-  --t-xs: .75rem;     /* label tabel, lencana */
-  --ls-text: .08em;   /* jarak huruf teks biasa */
-  --ls-caps: .18em;   /* jarak huruf label kapital & tombol */
-  --ls-head: .12em;   /* jarak huruf judul */
-}
-
-@media (max-width: 700px) {
-  body[data-page="admin"] {
-    --t-page: 1.7rem;
-    --t-lg: 1.15rem;
-    --t-md: 1rem;
-    --t-sm: .85rem;
-    --t-xs: .72rem;
-    --ls-text: .05em;
-    --ls-caps: .14em;
-    --ls-head: .08em;
-  }
-}
-
-/* Judul halaman */
-body[data-page="admin"] .pg-title,
-body[data-page="admin"] h1.l,
-body[data-page="admin"] .od h2.od-code {
-  font-size: var(--t-page);
-  font-weight: 500;
-  line-height: 1.15;
-  letter-spacing: var(--ls-head);
-}
-
-body[data-page="admin"] h1.l {
-  margin: 0 0 20px;
-  color: var(--gold);
-}
-
-/* Judul bagian & elemen penting */
-body[data-page="admin"] h2.l,
-body[data-page="admin"] .pc-name,
-body[data-page="admin"] .pc-price,
-body[data-page="admin"] .od-k,
-body[data-page="admin"] .stat b {
-  font-size: var(--t-lg);
-  letter-spacing: var(--ls-text);
-}
-
-body[data-page="admin"] h2.l {
-  margin: 22px 0 10px;
-  font-weight: 500;
-  color: var(--gold);
-}
-
-body[data-page="admin"] .stat b {
-  margin-top: 4px;
-}
-
-/* Teks utama */
-body[data-page="admin"] .orow-code,
-body[data-page="admin"] .orow-total,
-body[data-page="admin"] .od-v,
-body[data-page="admin"] .od-line,
-body[data-page="admin"] .od-paytxt,
-body[data-page="admin"] .pc-cat,
-body[data-page="admin"] .pc-link,
-body[data-page="admin"] .pc-var,
-body[data-page="admin"] .pc-stok input,
-body[data-page="admin"] .dz-t,
-body[data-page="admin"] .stat,
-body[data-page="admin"] td,
-body[data-page="admin"] .fl,
-body[data-page="admin"] .od-in {
-  font-size: var(--t-md);
-  letter-spacing: var(--ls-text);
-}
-
-/* Teks sekunder */
-body[data-page="admin"] .orow-name,
-body[data-page="admin"] .orow-st,
-body[data-page="admin"] .od-m,
-body[data-page="admin"] .od-var,
-body[data-page="admin"] .od-hint,
-body[data-page="admin"] .dz-s,
-body[data-page="admin"] .vi {
-  font-size: var(--t-sm);
-  letter-spacing: var(--ls-text);
-}
-
-/* Label kapital, tombol, tautan */
-body[data-page="admin"] .od-ch,
-body[data-page="admin"] .od-lbl,
-body[data-page="admin"] .od-link,
-body[data-page="admin"] .od-btn,
-body[data-page="admin"] .btn-dark {
-  font-size: var(--t-sm);
-  letter-spacing: var(--ls-caps);
-}
-
-body[data-page="admin"] .od-lbl {
-  font-size: var(--t-md);
-}
-
-body[data-page="admin"] .btn-dark {
-  height: 52px;
-  padding: 0 32px;
-  border-radius: 16px;
-}
-
-/* Label tabel & lencana */
-body[data-page="admin"] th,
-body[data-page="admin"] .bd {
-  font-size: var(--t-xs);
-  letter-spacing: var(--ls-caps);
-}
-
-body[data-page="admin"] .bd {
-  letter-spacing: .05em;
-}
-
-/* Input form di tab Produk & Laporan ikut ukuran teks utama */
-body[data-page="admin"] .fl input,
-body[data-page="admin"] .fl select {
-  font-size: var(--t-md);
-}
-
-
-/* =====================================================================
-   Admin: form Tambah / Edit Produk
-   ===================================================================== */
-.pf {
-  padding: 34px 40px 40px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-}
-
-.pf-title {
-  margin: 0 0 24px;
-  font-size: var(--t-page, 2.2rem);
-  font-weight: 500;
-  line-height: 1.15;
-  letter-spacing: .02em;
-  color: var(--gold);
-}
-
-.pf-f {
-  display: block;
-  margin-bottom: 22px;
-}
-
-.pf-lbl {
-  display: block;
-  margin-bottom: 8px;
-  font-size: var(--t-sm, .95rem);
-  letter-spacing: var(--ls-caps, .18em);
-  text-transform: uppercase;
-  color: var(--mut);
-}
-
-.pf-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 28px;
-}
-
-.pf-in {
-  display: block;
-  width: 100%;
-  height: 46px;
-  padding: 0 16px;
-  border: 1px solid var(--copper, #9C8A78);
-  border-radius: 14px;
-  background: #F2ECE1;
-  font: inherit;
-  font-size: var(--t-md, 1.1rem);
-  color: var(--body);
-}
-
-textarea.pf-in {
-  height: auto;
-  min-height: 140px;
-  padding: 12px 16px;
-  line-height: 1.4;
-  resize: vertical;
-}
-
-.pf-in::placeholder {
-  text-transform: uppercase;
-  letter-spacing: var(--ls-caps, .18em);
-  color: var(--mut);
-  opacity: .85;
-}
-
-.pf-in:focus {
-  outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
-}
-
-.pf-sel {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 48px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 16px center;
-  background-size: 20px;
-  cursor: pointer;
-}
-
-.pf-note,
-.pf-hint {
-  display: block;
-  margin: 6px 0 0;
-  font-size: var(--t-sm, .95rem);
-  font-style: italic;
-  color: var(--mut);
-}
-
-.pf-hint {
-  margin-top: 10px;
-}
-
-.pf-vrow {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 32px;
-  gap: 14px;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.pf-x {
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: none;
-  font-size: 1.2rem;
-  line-height: 1;
-  color: var(--mut);
-  cursor: pointer;
-}
-
-.pf-x:hover {
-  color: var(--maroon);
-  border-color: var(--maroon);
-}
-
-.pf-add {
-  margin-top: 6px;
-  font-size: var(--t-md, 1.1rem);
-}
-
-.pf-acts {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  margin-top: 28px;
-}
-
-.pf-acts .pc-link {
-  font-size: var(--t-md, 1.1rem);
-}
-
-/* Tombol "Edit" di kartu produk ikut ukuran teks utama */
-body[data-page="admin"] .pc-link {
-  font-size: var(--t-md);
-  letter-spacing: var(--ls-text);
-}
-
-body[data-page="admin"] .pc-link:hover {
-  border-bottom-color: var(--gl);
-}
-
-@media (max-width: 700px) {
-  .pf {
-    padding: 22px 16px 28px;
-  }
-
-  .pf-row {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-
-  .pf-vrow {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px 30px;
-    gap: 8px;
-  }
-
-  .pf-in {
-    padding: 0 12px;
-  }
-
-  .pf-acts {
-    gap: 24px;
-  }
-}
-
-
-/* Tombol Edit & Hapus di kartu produk */
-.pc-acts {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-}
-
-body[data-page="admin"] .pc-link.del {
-  color: var(--maroon);
-}
-
-body[data-page="admin"] .pc-link.del:hover {
-  border-bottom-color: var(--maroon);
-}
-
-
-/* =====================================================================
-   Admin: laporan (tampilan baru)
-   ===================================================================== */
-.rp-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 20px;
-  margin-bottom: 28px;
-}
-
-.rp-fl {
-  display: block;
-  min-width: 190px;
-}
-
-.rp-in {
-  display: block;
-  width: 100%;
-  height: 48px;
-  padding: 0 16px;
-  border: 1px solid var(--copper, #B5A492);
-  border-radius: 14px;
-  background-color: var(--paper);
-  font: inherit;
-  font-size: var(--t-md, 1.1rem);
-  color: var(--body);
-}
-
-.rp-in:focus {
-  outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
-}
-
-.rp-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 16px;
-  margin-bottom: 8px;
-}
-
-.rp-stats .stat {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--beige);
-}
-
-.rp-stats .stat-l {
-  font-size: var(--t-sm, .95rem);
-  letter-spacing: var(--ls-caps, .18em);
-  text-transform: uppercase;
-  color: var(--mut);
-}
-
-.rp-stats .stat b {
-  margin: 0;
-  font-size: 1.5rem;
-  letter-spacing: var(--ls-text, .08em);
-  text-transform: uppercase;
-  color: var(--gold);
-}
-
-.rp-stats .stat small {
-  font-size: var(--t-sm, .95rem);
-  letter-spacing: var(--ls-text, .08em);
-  color: var(--mut);
-}
-
-body[data-page="admin"] .tw {
-  border-radius: 0;
-}
-
-body[data-page="admin"] .rp-tbl {
-  min-width: 720px;
-}
-
-body[data-page="admin"] .rp-tbl th {
-  padding: 16px 14px;
-  border-bottom: 1px solid var(--gold);
-}
-
-body[data-page="admin"] .rp-tbl td {
-  padding: 14px;
-}
-
-@media (max-width: 700px) {
-  .rp-filter {
-    gap: 12px;
-  }
-
-  .rp-fl {
-    flex: 1 1 140px;
-    min-width: 0;
-  }
-
-  .rp-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .rp-stats .stat {
-    padding: 14px;
-  }
-
-  .rp-stats .stat b {
-    font-size: 1.15rem;
-  }
-}
-
-
-/* Tombol "Terapkan" di filter laporan */
-.rp-filter {
-  align-items: flex-end;
-}
-
-body[data-page="admin"] .rp-apply {
-  height: 48px;
-  padding: 0 32px;
-  border-radius: 14px;
-}
-
-@media (max-width: 700px) {
-  body[data-page="admin"] .rp-apply {
-    flex: 1 1 100%;
-  }
-}
-
-
-/* =====================================================================
-   Admin: promo & voucher
-   ===================================================================== */
-.pm {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
-  gap: 40px;
-  align-items: start;
-}
-
-.pm-list {
-  margin-bottom: 0;
-}
-
-body[data-page="admin"] .pm-tbl {
-  min-width: 620px;
-}
-
-body[data-page="admin"] .pm-tbl th {
-  padding: 16px 14px;
-  border-bottom: 1px solid var(--gold);
-}
-
-body[data-page="admin"] .pm-tbl td {
-  padding: 16px 14px;
-  vertical-align: top;
-  font-size: var(--t-md);
-  letter-spacing: var(--ls-text);
-}
-
-.pm-tbl tr.on td {
-  background: var(--soft);
-}
-
-.pm-tbl small {
-  display: block;
-  margin-top: 4px;
-  font-size: var(--t-sm, .95rem);
-  color: var(--mut);
-}
-
-.pm-code {
-  font-weight: 600;
-  color: var(--gold);
-}
-
-.pm-st.aktif {
-  color: var(--gold);
-}
-
-.pm-st.nonaktif,
-.pm-st.kedaluwarsa,
-.pm-st.habis {
-  color: var(--mut);
-}
-
-.pm-st.belum_mulai {
-  color: var(--body);
-}
-
-.pm-acts {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.pm-link {
-  display: block;
-  margin: 0 0 6px auto;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid currentColor;
-  background: none;
-  font: inherit;
-  font-size: var(--t-sm, .95rem);
-  color: var(--gold);
-  cursor: pointer;
-}
-
-.pm-link.del {
-  color: var(--maroon);
-}
-
-/* Bingkai krem dengan sudut emas di sekeliling form */
-.pm-frame {
-  position: relative;
-  padding: 18px;
-  background: var(--beige);
-}
-
-.pm-frame .c {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  border: 0 solid var(--gl);
-}
-
-.pm-frame .tl { top: 0; left: 0; border-top-width: 2px; border-left-width: 2px; }
-.pm-frame .tr { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; }
-.pm-frame .bl { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
-.pm-frame .br { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
-
-.pm-form {
-  padding: 24px;
-  background: var(--paper);
-}
-
-.pm-title {
-  margin: 0 0 18px;
-  font-size: var(--t-lg, 1.3rem);
-  font-weight: 500;
-  letter-spacing: var(--ls-text, .08em);
-  color: var(--gold);
-}
-
-.pm-f {
-  display: block;
-  margin-bottom: 16px;
-}
-
-.pm-f .pf-lbl {
-  font-size: var(--t-xs, .75rem);
-  margin-bottom: 6px;
-}
-
-.pm-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 14px;
-}
-
-.pm-in {
-  display: block;
-  width: 100%;
-  height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background-color: var(--ivory);
-  font: inherit;
-  font-size: var(--t-md, 1.1rem);
-  letter-spacing: var(--ls-text, .08em);
-  color: var(--body);
-}
-
-.pm-in:focus {
-  outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
-}
-
-.pm-up {
-  text-transform: uppercase;
-}
-
-select.pm-in {
-  padding-right: 40px;
-  background-position: right 12px center;
-  background-size: 18px;
-}
-
-.pm-chk {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 4px 0 20px;
-  font-size: var(--t-md, 1.1rem);
-  cursor: pointer;
-}
-
-.pm-chk input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--gold);
-}
-
-.pm-btns {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-}
-
-@media (max-width: 1000px) {
-  .pm {
-    grid-template-columns: 1fr;
-    gap: 28px;
-  }
-}
-
-@media (max-width: 700px) {
-  .pm-form {
-    padding: 18px 14px;
-  }
-
-  .pm-frame {
-    padding: 12px;
-  }
-
-  .pm-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-
-/* Voucher di kasir */
-.pos-vc {
-  display: flex;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.pos-vc input {
-  flex: 1;
-  min-width: 0;
-  text-transform: uppercase;
-}
-
-.pos-vc .btn {
-  flex: none;
-  padding: 0 18px;
-}
-
-.pos-vc.on {
-  align-items: center;
-  justify-content: space-between;
-  margin: 12px 0;
-  padding: 10px 12px;
-  border: 1px dashed var(--gold);
-}
-
-
-/* =====================================================================
-   Halaman masuk staf: isi halaman disamakan dengan admin & kasir
-   (judul, label, kolom isian, dan tombol memakai gaya yang sama)
-   ===================================================================== */
 body[data-page="login"] {
   --t-page: 2.2rem;
   --t-md: 1.1rem;
-  --t-sm: .95rem;
-  --ls-text: .08em;
-  --ls-caps: .18em;
-  --ls-head: .12em;
+  --t-sm: 0.95rem;
+  --ls-text: 0.08em;
+  --ls-caps: 0.18em;
+  --ls-head: 0.12em;
 }
 
 body[data-page="login"] main.narrow {
@@ -1870,7 +871,7 @@ body[data-page="login"] .hd {
 
 body[data-page="login"] .hd .eb {
   font-size: var(--t-sm);
-  letter-spacing: .35em;
+  letter-spacing: 0.35em;
 }
 
 body[data-page="login"] .hd h1 {
@@ -1900,9 +901,9 @@ body[data-page="login"] .fl input {
   height: 46px;
   margin-top: 8px;
   padding: 0 16px;
-  border: 1px solid var(--copper, #B5A492);
+  border: 1px solid var(--copper, #b5a492);
   border-radius: 14px;
-  background-color: #F2ECE1;
+  background-color: #f2ece1;
   font: inherit;
   font-size: var(--t-md);
   letter-spacing: normal;
@@ -1913,13 +914,12 @@ body[data-page="login"] .fl input {
 body[data-page="login"] .fl input:focus {
   outline: none;
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(156, 138, 120, .18);
+  box-shadow: 0 0 0 3px rgba(156, 138, 120, 0.18);
 }
 
-/* Isi otomatis browser tidak lagi berwarna biru */
 body[data-page="login"] .fl input:-webkit-autofill,
 body[data-page="login"] .fl input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px #F2ECE1 inset;
+  -webkit-box-shadow: 0 0 0 1000px #f2ece1 inset;
   -webkit-text-fill-color: var(--body);
   caret-color: var(--body);
 }
@@ -1944,240 +944,47 @@ body[data-page="login"] .box .btn.pri {
   body[data-page="login"] {
     --t-page: 1.7rem;
     --t-md: 1rem;
-    --t-sm: .85rem;
-    --ls-caps: .14em;
-    --ls-head: .08em;
+    --t-sm: 0.85rem;
+    --ls-caps: 0.14em;
+    --ls-head: 0.08em;
   }
+
 
   body[data-page="login"] main.narrow {
     padding: 36px 14px 48px;
   }
+
 
   body[data-page="login"] .box {
     padding: 22px 18px 26px;
   }
 }
 
-/* Baris kedua pada pasangan input admin (kurir lalu nomor resi) */
-.od-ctl.od-ctl2 {
-  margin-top: 14px;
-}
-
-/* Lencana pembeda Diantar / Ambil di toko (gaya sama untuk keduanya) */
-.od-tag {
-  display: inline-block;
-  margin-left: 10px;
-  padding: 2px 10px;
-  border: 1px solid var(--gold);
-  border-radius: 999px;
-  background: transparent;
-  font-size: var(--t-xs, .75rem);
-  font-weight: 600;
-  letter-spacing: .12em;
-  line-height: 1.5;
-  text-transform: uppercase;
-  white-space: nowrap;
-  vertical-align: middle;
-  color: var(--gold);
-}
-
-
-/* =====================================================================
-   Admin: halaman Pesanan memakai dua panel (daftar di kiri, detail di kanan)
-   yang masing-masing bisa di-scroll sendiri, seperti aplikasi email. Halamannya
-   sendiri tidak ikut memanjang, jadi admin tidak perlu turun lalu naik lagi.
-   ===================================================================== */
-body[data-page="admin"] .orow {
-  flex: none;
-}
-
-@media (min-width: 861px) {
-  body[data-page="admin"] .split {
-    /* tinggi layar dikurangi header (70) + bar tab (47) + jarak atas (52) + jarak bawah (64) */
-    height: calc(100vh - 233px);
-    min-height: 460px;
-    align-items: stretch;
-  }
-
-  body[data-page="admin"] .split > .lst,
-  body[data-page="admin"] .split > div:last-child {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(181, 164, 146, .5) transparent;
-  }
-}
-
-/* Layar sempit: daftar ada di atas detail, dibatasi setengah layar */
-@media (max-width: 860px) {
-  body[data-page="admin"] .lst {
-    max-height: 50vh;
-    overflow-y: auto;
-  }
-}
-
-
-/* Tanggal di baris daftar (tab Laporan) */
-.orow-date {
-  display: block;
-  margin-top: 2px;
-  font-size: var(--t-sm, .95rem);
-  letter-spacing: var(--ls-text, .08em);
-  color: var(--mut);
-}
-
-/* Daftar transaksi + rincian di tab Laporan: tinggi tetap, masing-masing panel bisa di-scroll */
-@media (min-width: 861px) {
-  body[data-page="admin"] .split.rp-split {
-    height: 640px;
-    min-height: 0;
-  }
-}
-
-
-/* Keterangan kecil di form voucher */
-.pm-hint {
-  margin: -10px 0 18px;
-  font-size: var(--t-sm, .95rem);
-  font-style: italic;
-  color: var(--mut);
-}
-
-
-/* =====================================================================
-   Admin, kasir, dan login mengikuti "UI Visual Reference":
-   header & bar tab terang, tombol utama mocha, judul gelap & tegas.
-   ===================================================================== */
-.top button,
-body[data-page="admin"] .top .nav,
+:where(body:not([data-page="admin"])) .top button,
 body[data-page="kasir"] .top .nav,
 body[data-page="login"] .top .nav {
   color: var(--head);
 }
 
-.adm-tabs {
-  background: var(--beige);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-
-.adm-tab {
-  color: var(--mut);
-}
-
-.adm-tab:hover,
-.adm-tab.on {
-  color: var(--head);
-}
-
-.adm-tab.on {
-  border-bottom-color: var(--btn);
-}
-
-/* Tombol utama */
-.btn-dark,
-.od-btn.pri,
-.od-btn.gray:not(:disabled),
-.pos-bar-btn {
+:where(body:not([data-page="admin"])) .pos-bar-btn {
   background: var(--btn);
   border-color: var(--btn);
   color: var(--on-dark);
 }
 
-.btn-dark:hover:not(:disabled),
-.od-btn.pri:hover:not(:disabled),
-.od-btn.gray:hover:not(:disabled) {
-  background: var(--btn-hover);
-  border-color: var(--btn-hover);
-}
-
-/* Judul, nama, kode, dan angka penting: gelap & tegas */
-.orow-code,
-.od h2.od-code,
-.od-line.t,
-.pg-title,
-.pc-name,
-body[data-page="admin"] h1.l,
-body[data-page="admin"] h2.l,
-.pf-title,
-.stat b,
-.rp-stats .stat b,
-.pm-code,
-.pm-title {
-  color: var(--head);
-}
-
-/* Tautan kecil: stone supaya terbaca */
-.pc-link,
-.od-link,
-.pm-link,
-.pos-more,
-.od-tag {
+:where(body:not([data-page="admin"])) .pos-more {
   color: var(--btn-hover);
 }
 
-.pm-st.aktif {
-  color: var(--ok);
-}
-
-
-/* Rincian pesanan (sumber, waktu, petugas kasir, pembayaran) */
-.od-dl {
-  display: grid;
-  gap: 8px;
-  margin: 8px 0 0;
-}
-
-.od-row {
-  display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
-  gap: 12px;
-  font-size: var(--t-sm, .95rem);
-}
-
-.od-row dt {
-  color: var(--mut);
-  letter-spacing: var(--ls-text, .08em);
-}
-
-.od-row dd {
-  margin: 0;
-  font-weight: 500;
-  color: var(--head);
-  overflow-wrap: anywhere;
-}
-
-/* Kode pesanan baru lebih panjang: boleh turun baris dan ukurannya disesuaikan */
-.orow-code {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-body[data-page="admin"] .od h2.od-code {
-  min-width: 0;
-  font-size: clamp(1.15rem, 2vw, 1.6rem);
-  letter-spacing: .06em;
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 700px) {
-  .od-row {
-    grid-template-columns: 110px minmax(0, 1fr);
-  }
-}
-
-/* ===== Kasir: kategori, kisi produk berfoto, dan pilihan varian ===== */
 body[data-page="kasir"] main {
   max-width: 1240px;
 }
 
-.pos {
+:where(body:not([data-page="admin"])) .pos {
   grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
 }
 
-/* Tab kategori: bisa digeser ke samping kalau kategorinya banyak */
-.cats {
+:where(body:not([data-page="admin"])) .cats {
   display: flex;
   gap: 8px;
   margin-bottom: 14px;
@@ -2186,11 +993,11 @@ body[data-page="kasir"] main {
   scrollbar-width: none;
 }
 
-.cats::-webkit-scrollbar {
+:where(body:not([data-page="admin"])) .cats::-webkit-scrollbar {
   display: none;
 }
 
-.cat {
+:where(body:not([data-page="admin"])) .cat {
   flex: 0 0 auto;
   min-height: 42px;
   padding: 0 20px;
@@ -2205,82 +1012,17 @@ body[data-page="kasir"] main {
   cursor: pointer;
 }
 
-.cat:hover {
+:where(body:not([data-page="admin"])) .cat:hover {
   border-color: var(--gold);
 }
 
-.cat.on {
+:where(body:not([data-page="admin"])) .cat.on {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--on-dark);
 }
 
-/* Kisi produk */
-.pgrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
-}
-
-.pcard {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 8px 8px 11px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper);
-  color: var(--body);
-  font: inherit;
-  letter-spacing: normal;
-  text-align: left;
-  text-transform: none;
-  cursor: pointer;
-  transition: border-color .15s, transform .1s;
-}
-
-.pcard:hover:not(:disabled) {
-  border-color: var(--gold);
-}
-
-.pcard:active:not(:disabled) {
-  transform: scale(.98);
-}
-
-.pcard:disabled {
-  opacity: .55;
-  cursor: not-allowed;
-}
-
-.pcard-img {
-  position: relative;
-  display: block;
-  margin-bottom: 7px;
-  border-radius: 7px;
-  background: var(--soft);
-  aspect-ratio: 1 / 1;
-  overflow: hidden;
-}
-
-.pcard-img img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.pcard-ph {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  color: rgba(255, 255, 255, .92);
-  font-size: 2.4rem;
-}
-
-.pcard-tag {
+:where(body:not([data-page="admin"])) .pcard-tag {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -2288,113 +1030,2629 @@ body[data-page="kasir"] main {
   border-radius: 999px;
   background: var(--ink);
   color: var(--on-dark);
-  font-size: .72rem;
+  font-size: 0.72rem;
 }
 
-.pcard-name {
-  color: var(--ink);
-  font-weight: 500;
-  line-height: 1.25;
-}
-
-.pcard-price {
-  color: var(--gold);
-}
-
-.pcard-var {
-  color: var(--body);
-  font-size: .9rem;
-}
-
-.pcard-meta {
-  color: var(--mut);
-  font-size: .78rem;
-}
-
-@media (max-width: 860px) {
-  .pgrid {
-    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-    gap: 10px;
-  }
-}
-
-/* Jumlah yang sudah masuk transaksi di pojok foto */
-.pcard-tag.on {
+:where(body:not([data-page="admin"])) .pcard-tag.on {
   min-width: 24px;
   background: var(--gold);
   text-align: center;
 }
 
-/* ===== Admin: foto per tipe pada baris varian ===== */
-.pf-vrow {
-  grid-template-columns: 52px minmax(0, 1fr) 160px 32px;
+body[data-page="login"] {
+  background: #faf7f2;
+  font-weight: 400;
 }
 
-.pf-vrow.ring {
-  grid-template-columns: 52px repeat(3, minmax(0, 1fr)) 32px;
+body[data-page="login"] .top {
+  background: rgba(250, 247, 242, 0.92);
+  border-bottom: 1px solid #e3ddd3;
 }
 
-.vp {
-  position: relative;
-  width: 52px;
-  height: 52px;
+body[data-page="login"] .box {
+  background: #f2ece1;
+  border: 1px solid #e3ddd3;
+  border-radius: 24px;
+  box-shadow: 0 8px 28px rgba(44, 40, 37, 0.05);
 }
 
-.vp-pick {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+body[data-page="login"] .fl input {
+  background: #fff;
+  border-color: #e3ddd3;
+  border-radius: 16px;
+}
+
+body[data-page="login"] .hd h1 {
+  font-family: var(--f-brand);
+  font-size: 2.8rem;
+  letter-spacing: 0;
+}
+
+body[data-page="login"] .box .btn.pri {
   width: 100%;
-  height: 100%;
-  border: 1px dashed var(--gold);
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--gold);
-  font-size: 1.4rem;
-  overflow: hidden;
-  cursor: pointer;
+  border-radius: 16px;
+  background: #b5a492;
+  border-color: #b5a492;
 }
 
-.vp-pick.has {
-  border-style: solid;
-  border-color: var(--line);
+body[data-page="login"] .box .btn.pri:hover {
+  background: #9c8a78;
 }
 
-.vp-pick img {
-  display: block;
+body[data-page="kasir"] {
+  --bg-main: #faf7f2;
+  --bg-card: #f2ece1;
+  --bg-elevated: #fff;
+  --accent-primary: #b5a492;
+  --accent-hover: #9c8a78;
+  --badge-bg: #e6ddd0;
+  --border-line: #e3ddd3;
+  --text-primary: #2c2825;
+  --text-secondary: #756e66;
+  --accent-sage: #5e7a65;
+  background: var(--bg-main);
+  color: var(--text-primary);
+  font:
+    400 1rem/1.5 Poppins,
+    system-ui,
+    sans-serif;
+  font-size-adjust: none;
+  padding: 0;
+}
+
+body[data-page="kasir"] main {
+  max-width: 80rem;
+  padding: 20px 16px 90px;
+}
+
+body[data-page="kasir"] .surface-card {
+  background: var(--bg-card);
+  border-width: 1px;
+}
+
+body[data-page="kasir"] .surface-elevated,
+body[data-page="kasir"] .input-saeve {
+  background: var(--bg-elevated);
+  border-width: 1px;
+}
+
+body[data-page="kasir"] .btn-primary {
+  background: var(--accent-primary);
+  color: #fff;
+}
+
+body[data-page="kasir"] .btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+body[data-page="kasir"] .btn-outline {
+  border-width: 1px;
+}
+
+body[data-page="kasir"] button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+body[data-page="kasir"] .badge-oat {
+  background: var(--badge-bg);
+}
+
+body[data-page="kasir"] .muted {
+  color: var(--text-secondary);
+}
+
+body[data-page="kasir"] .tile:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  transform: translateY(-3px);
+}
+
+body[data-page="kasir"] .thumb {
+  background: var(--badge-bg);
+}
+
+body[data-page="kasir"] .thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.vp-x {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 20px;
-  height: 20px;
+body[data-page="kasir"] header {
+  background: var(--bg-elevated);
+}
+
+body[data-page="kasir"] .pay-m {
+  border-width: 1px;
+}
+
+body[data-page="kasir"] .pay-m.on {
+  background: var(--badge-bg);
+  border-color: var(--accent-primary);
+}
+
+body[data-page="kasir"] .pos-bar:not([hidden]) {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-top: 1px solid var(--border-line);
+  padding: 12px 16px;
+}
+
+body[data-page="kasir"] .pos-bar-btn {
+  background: var(--accent-primary);
   border: 0;
-  border-radius: 50%;
-  background: var(--ink);
-  color: var(--on-dark);
-  font-size: .9rem;
-  line-height: 20px;
+  border-radius: 12px;
+  color: #fff;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+
+body[data-page="kasir"] .tile .pcard-tag {
+  background: #fff;
+  color: #756e66;
+}
+
+body[data-page="kasir"] .fixed {
+  position: fixed;
+}
+
+body[data-page="kasir"] .relative {
+  position: relative;
+}
+
+body[data-page="kasir"] .sticky {
+  position: sticky;
+}
+
+body[data-page="kasir"] .inset-0 {
+  inset: 0px;
+}
+
+body[data-page="kasir"] .top-0 {
+  top: 0px;
+}
+
+body[data-page="kasir"] .z-30 {
+  z-index: 30;
+}
+
+body[data-page="kasir"] .z-50 {
+  z-index: 50;
+}
+
+body[data-page="kasir"] .mx-auto {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+body[data-page="kasir"] .mb-1 {
+  margin-bottom: 0.25rem;
+}
+
+body[data-page="kasir"] .mb-2 {
+  margin-bottom: 0.5rem;
+}
+
+body[data-page="kasir"] .block {
+  display: block;
+}
+
+body[data-page="kasir"] .flex {
+  display: flex;
+}
+
+body[data-page="kasir"] .table {
+  display: table;
+}
+
+body[data-page="kasir"] .grid {
+  display: grid;
+}
+
+body[data-page="kasir"] .hidden {
+  display: none;
+}
+
+body[data-page="kasir"] .aspect-square {
+  aspect-ratio: 1 / 1;
+}
+
+body[data-page="kasir"] .h-16 {
+  height: 4rem;
+}
+
+body[data-page="kasir"] .h-4 {
+  height: 1rem;
+}
+
+body[data-page="kasir"] .h-4\/5 {
+  height: 80%;
+}
+
+body[data-page="kasir"] .h-7 {
+  height: 1.75rem;
+}
+
+body[data-page="kasir"] .h-full {
+  height: 100%;
+}
+
+body[data-page="kasir"] .max-h-56 {
+  max-height: 14rem;
+}
+
+body[data-page="kasir"] .max-h-\[85vh\] {
+  max-height: 85vh;
+}
+
+body[data-page="kasir"] .w-32 {
+  width: 8rem;
+}
+
+body[data-page="kasir"] .w-4 {
+  width: 1rem;
+}
+
+body[data-page="kasir"] .w-4\/5 {
+  width: 80%;
+}
+
+body[data-page="kasir"] .w-7 {
+  width: 1.75rem;
+}
+
+body[data-page="kasir"] .w-full {
+  width: 100%;
+}
+
+body[data-page="kasir"] .min-w-0 {
+  min-width: 0px;
+}
+
+body[data-page="kasir"] .max-w-7xl {
+  max-width: 80rem;
+}
+
+body[data-page="kasir"] .max-w-md {
+  max-width: 28rem;
+}
+
+body[data-page="kasir"] .max-w-xl {
+  max-width: 36rem;
+}
+
+body[data-page="kasir"] .flex-1 {
+  flex: 1 1 0%;
+}
+
+body[data-page="kasir"] .grid-cols-1 {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+body[data-page="kasir"] .grid-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body[data-page="kasir"] .flex-wrap {
+  flex-wrap: wrap;
+}
+
+body[data-page="kasir"] .items-start {
+  align-items: flex-start;
+}
+
+body[data-page="kasir"] .items-center {
+  align-items: center;
+}
+
+body[data-page="kasir"] .items-baseline {
+  align-items: baseline;
+}
+
+body[data-page="kasir"] .justify-end {
+  justify-content: flex-end;
+}
+
+body[data-page="kasir"] .justify-center {
+  justify-content: center;
+}
+
+body[data-page="kasir"] .justify-between {
+  justify-content: space-between;
+}
+
+body[data-page="kasir"] .gap-1\.5 {
+  gap: 0.375rem;
+}
+
+body[data-page="kasir"] .gap-2 {
+  gap: 0.5rem;
+}
+
+body[data-page="kasir"] .gap-2\.5 {
+  gap: 0.625rem;
+}
+
+body[data-page="kasir"] .gap-3 {
+  gap: 0.75rem;
+}
+
+body[data-page="kasir"] .gap-6 {
+  gap: 1.5rem;
+}
+
+body[data-page="kasir"] :is(.space-y-1\.5 > :not([hidden]) ~ :not([hidden])) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.375rem * var(--tw-space-y-reverse));
+}
+
+body[data-page="kasir"] :is(.space-y-2 > :not([hidden]) ~ :not([hidden])) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.5rem * var(--tw-space-y-reverse));
+}
+
+body[data-page="kasir"] :is(.space-y-2\.5 > :not([hidden]) ~ :not([hidden])) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.625rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.625rem * var(--tw-space-y-reverse));
+}
+
+body[data-page="kasir"] :is(.space-y-3 > :not([hidden]) ~ :not([hidden])) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.75rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.75rem * var(--tw-space-y-reverse));
+}
+
+body[data-page="kasir"] :is(.space-y-4 > :not([hidden]) ~ :not([hidden])) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(1rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(1rem * var(--tw-space-y-reverse));
+}
+
+body[data-page="kasir"] .overflow-hidden {
+  overflow: hidden;
+}
+
+body[data-page="kasir"] .overflow-y-auto {
+  overflow-y: auto;
+}
+
+body[data-page="kasir"] .truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body[data-page="kasir"] .whitespace-nowrap {
+  white-space: nowrap;
+}
+
+body[data-page="kasir"] .break-all {
+  word-break: break-all;
+}
+
+body[data-page="kasir"] .rounded-2xl {
+  border-radius: 1rem;
+}
+
+body[data-page="kasir"] .rounded-3xl {
+  border-radius: 1.5rem;
+}
+
+body[data-page="kasir"] .rounded-full {
+  border-radius: 9999px;
+}
+
+body[data-page="kasir"] .rounded-lg {
+  border-radius: 0.5rem;
+}
+
+body[data-page="kasir"] .rounded-xl {
+  border-radius: 0.75rem;
+}
+
+body[data-page="kasir"] .border {
+  border-width: 1px;
+}
+
+body[data-page="kasir"] .border-b {
+  border-bottom-width: 1px;
+}
+
+body[data-page="kasir"] .border-t {
+  border-top-width: 1px;
+}
+
+body[data-page="kasir"] .bg-black\/50 {
+  background-color: rgb(0 0 0 / 0.5);
+}
+
+body[data-page="kasir"] .p-1\.5 {
+  padding: 0.375rem;
+}
+
+body[data-page="kasir"] .p-2 {
+  padding: 0.5rem;
+}
+
+body[data-page="kasir"] .p-3 {
+  padding: 0.75rem;
+}
+
+body[data-page="kasir"] .p-3\.5 {
+  padding: 0.875rem;
+}
+
+body[data-page="kasir"] .p-4 {
+  padding: 1rem;
+}
+
+body[data-page="kasir"] .p-5 {
+  padding: 1.25rem;
+}
+
+body[data-page="kasir"] .p-6 {
+  padding: 1.5rem;
+}
+
+body[data-page="kasir"] .px-1\.5 {
+  padding-left: 0.375rem;
+  padding-right: 0.375rem;
+}
+
+body[data-page="kasir"] .px-2\.5 {
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+}
+
+body[data-page="kasir"] .px-3 {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+body[data-page="kasir"] .px-3\.5 {
+  padding-left: 0.875rem;
+  padding-right: 0.875rem;
+}
+
+body[data-page="kasir"] .px-4 {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+body[data-page="kasir"] .px-5 {
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+body[data-page="kasir"] .py-1 {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+body[data-page="kasir"] .py-1\.5 {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+body[data-page="kasir"] .py-2 {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+body[data-page="kasir"] .py-2\.5 {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+body[data-page="kasir"] .py-3 {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+body[data-page="kasir"] .py-3\.5 {
+  padding-top: 0.875rem;
+  padding-bottom: 0.875rem;
+}
+
+body[data-page="kasir"] .py-5 {
+  padding-top: 1.25rem;
+  padding-bottom: 1.25rem;
+}
+
+body[data-page="kasir"] .py-6 {
+  padding-top: 1.5rem;
+  padding-bottom: 1.5rem;
+}
+
+body[data-page="kasir"] .pb-3 {
+  padding-bottom: 0.75rem;
+}
+
+body[data-page="kasir"] .pt-1 {
+  padding-top: 0.25rem;
+}
+
+body[data-page="kasir"] .pt-2 {
+  padding-top: 0.5rem;
+}
+
+body[data-page="kasir"] .pt-3 {
+  padding-top: 0.75rem;
+}
+
+body[data-page="kasir"] .text-left {
+  text-align: left;
+}
+
+body[data-page="kasir"] .text-center {
   text-align: center;
+}
+
+body[data-page="kasir"] .text-right {
+  text-align: right;
+}
+
+body[data-page="kasir"] .font-brand {
+  font-family: "Cormorant Garamond", serif;
+}
+
+body[data-page="kasir"] .text-2xl {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+
+body[data-page="kasir"] .text-\[10px\] {
+  font-size: 10px;
+}
+
+body[data-page="kasir"] .text-\[11px\] {
+  font-size: 11px;
+}
+
+body[data-page="kasir"] .text-sm {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+body[data-page="kasir"] .text-xl {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+body[data-page="kasir"] .text-xs {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+body[data-page="kasir"] .font-bold {
+  font-weight: 700;
+}
+
+body[data-page="kasir"] .font-medium {
+  font-weight: 500;
+}
+
+body[data-page="kasir"] .font-semibold {
+  font-weight: 600;
+}
+
+body[data-page="kasir"] .uppercase {
+  text-transform: uppercase;
+}
+
+body[data-page="kasir"] .tracking-\[0\.2em\] {
+  letter-spacing: 0.2em;
+}
+
+body[data-page="kasir"] .tracking-wider {
+  letter-spacing: 0.05em;
+}
+
+body[data-page="kasir"] .tracking-widest {
+  letter-spacing: 0.1em;
+}
+
+body[data-page="kasir"] .text-white {
+  --tw-text-opacity: 1;
+  color: rgb(255 255 255 / var(--tw-text-opacity, 1));
+}
+
+body[data-page="kasir"] .underline {
+  text-decoration-line: underline;
+}
+
+body[data-page="kasir"] .shadow-2xl {
+  --tw-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --tw-shadow-colored: 0 25px 50px -12px var(--tw-shadow-color);
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+}
+
+body[data-page="kasir"] .filter {
+  filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast)
+    var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate)
+    var(--tw-sepia) var(--tw-drop-shadow);
+}
+
+body[data-page="kasir"] .backdrop-blur-md {
+  --tw-backdrop-blur: blur(12px);
+  -webkit-backdrop-filter: var(--tw-backdrop-blur) var(--tw-backdrop-brightness)
+    var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale)
+    var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert)
+    var(--tw-backdrop-opacity) var(--tw-backdrop-saturate)
+    var(--tw-backdrop-sepia);
+  backdrop-filter: var(--tw-backdrop-blur) var(--tw-backdrop-brightness)
+    var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale)
+    var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert)
+    var(--tw-backdrop-opacity) var(--tw-backdrop-saturate)
+    var(--tw-backdrop-sepia);
+}
+
+@media (min-width: 640px) {
+  body[data-page="kasir"] .sm\:inline {
+    display: inline;
+  }
+
+
+  body[data-page="kasir"] .sm\:grid-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+
+  body[data-page="kasir"] .sm\:px-6 {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+
+
+  body[data-page="kasir"] .sm\:text-3xl {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+  }
+
+
+  body[data-page="kasir"] .sm\:text-sm {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}
+
+@media (min-width: 768px) {
+  body[data-page="kasir"] .md\:grid-cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  body[data-page="kasir"] .lg\:sticky {
+    position: sticky;
+  }
+
+
+  body[data-page="kasir"] .lg\:top-20 {
+    top: 5rem;
+  }
+
+
+  body[data-page="kasir"] .lg\:col-span-5 {
+    grid-column: span 5 / span 5;
+  }
+
+
+  body[data-page="kasir"] .lg\:col-span-7 {
+    grid-column: span 7 / span 7;
+  }
+
+
+  body[data-page="kasir"] .lg\:grid-cols-12 {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+
+[data-theme="dark"] body[data-page="kasir"] {
+  --bg-main: #1c1917;
+  --bg-card: #26221f;
+  --bg-elevated: #2f2a26;
+  --badge-bg: #36302b;
+  --border-line: #3a342f;
+  --text-primary: #f5f0e8;
+  --text-secondary: #aba298;
+  --paper: #2f2a26;
+  --body: #f5f0e8;
+  --head: #f5f0e8;
+  --mut: #aba298;
+}
+
+:where(body[data-page="kasir"] *) {
+  border: 0 solid var(--border-line);
+}
+
+:where(body[data-page="kasir"]) :where(button, input, select) {
+  background: transparent;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
 }
 
-@media (max-width: 700px) {
-  .pf-vrow {
-    grid-template-columns: 44px minmax(0, 1fr) 76px 30px;
+:where(body[data-page="kasir"]) :where(h2, p) {
+  margin: 0;
+}
+
+:where(body:not([data-page="admin"])) .pos-top > #cats {
+  margin-top: 14px;
+}
+
+:where(body:not([data-page="admin"])) .bill-foot > button {
+  margin-top: 8px;
+}
+
+body[data-page="kasir"] .input-saeve:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+body[data-page="kasir"] .pos-top {
+  position: sticky;
+  top: 65px;
+  z-index: 5;
+  background: var(--bg-main);
+  padding: 8px 0 12px;
+}
+
+@media screen and (min-width: 1024px) and (min-height: 540px) {
+  body[data-page="kasir"] main {
+    height: calc(100dvh - 65px);
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  body[data-page="kasir"] main > .grid {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  body[data-page="kasir"] main > .grid > section,
+  body[data-page="kasir"] #bill-panel,
+  body[data-page="kasir"] #bill {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  body[data-page="kasir"] main > .grid > section {
+    padding: 0 0 20px;
+  }
+
+  body[data-page="kasir"] main > .grid > section::-webkit-scrollbar,
+  body[data-page="kasir"] #bill-panel::-webkit-scrollbar,
+  body[data-page="kasir"] #bill::-webkit-scrollbar {
+    display: none;
+  }
+
+  body[data-page="kasir"] .pos-top {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--bg-main);
+    padding-bottom: 12px;
+  }
+
+  body[data-page="kasir"] #bill-panel {
+    position: static;
+    display: flex;
+    flex-direction: column;
     gap: 8px;
+    height: calc(100% - 20px);
+    padding: 16px 20px;
   }
 
-  .pf-vrow.ring {
-    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) 70px 30px;
+  body[data-page="kasir"] #bill-panel > * {
+    flex-shrink: 0;
+    margin: 0;
   }
 
-  .vp {
-    width: 44px;
-    height: 44px;
+  body[data-page="kasir"] #bill-panel > #bill {
+    flex: 1 1 0;
+    min-height: 44px;
+    max-height: none;
   }
+
+  body[data-page="kasir"] #bill-panel > :first-child {
+    padding-bottom: 6px;
+  }
+
+  body[data-page="kasir"] #bill-panel > :first-child p {
+    display: none;
+  }
+
+  body[data-page="kasir"] #bill > p {
+    padding: 4px 0;
+  }
+
+  body[data-page="kasir"] #vcbox {
+    padding-top: 8px;
+  }
+
+  body[data-page="kasir"] #bill-panel .grid-cols-2 {
+    padding-top: 8px;
+  }
+
+  body[data-page="kasir"] #cashw {
+    padding: 8px 12px;
+  }
+
+  body[data-page="kasir"] #cashw > * + * {
+    margin-top: 6px;
+  }
+
+  body[data-page="kasir"] #bill-panel :is(#cust, #vc, .pay-m, #cash) {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  body[data-page="kasir"] #go {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+}
+
+/*
+! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com
+*/
+:where(body[data-page="admin"]) *,
+:where(body[data-page="admin"]) ::before,
+:where(body[data-page="admin"]) ::after {
+  --tw-border-spacing-x: 0;
+  --tw-border-spacing-y: 0;
+  --tw-translate-x: 0;
+  --tw-translate-y: 0;
+  --tw-rotate: 0;
+  --tw-skew-x: 0;
+  --tw-skew-y: 0;
+  --tw-scale-x: 1;
+  --tw-scale-y: 1;
+  --tw-pan-x:  ;
+  --tw-pan-y:  ;
+  --tw-pinch-zoom:  ;
+  --tw-scroll-snap-strictness: proximity;
+  --tw-gradient-from-position:  ;
+  --tw-gradient-via-position:  ;
+  --tw-gradient-to-position:  ;
+  --tw-ordinal:  ;
+  --tw-slashed-zero:  ;
+  --tw-numeric-figure:  ;
+  --tw-numeric-spacing:  ;
+  --tw-numeric-fraction:  ;
+  --tw-ring-inset:  ;
+  --tw-ring-offset-width: 0px;
+  --tw-ring-offset-color: #fff;
+  --tw-ring-color: rgb(59 130 246 / 0.5);
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-shadow: 0 0 #0000;
+  --tw-shadow-colored: 0 0 #0000;
+  --tw-blur:  ;
+  --tw-brightness:  ;
+  --tw-contrast:  ;
+  --tw-grayscale:  ;
+  --tw-hue-rotate:  ;
+  --tw-invert:  ;
+  --tw-saturate:  ;
+  --tw-sepia:  ;
+  --tw-drop-shadow:  ;
+  --tw-backdrop-blur:  ;
+  --tw-backdrop-brightness:  ;
+  --tw-backdrop-contrast:  ;
+  --tw-backdrop-grayscale:  ;
+  --tw-backdrop-hue-rotate:  ;
+  --tw-backdrop-invert:  ;
+  --tw-backdrop-opacity:  ;
+  --tw-backdrop-saturate:  ;
+  --tw-backdrop-sepia:  ;
+  --tw-contain-size:  ;
+  --tw-contain-layout:  ;
+  --tw-contain-paint:  ;
+  --tw-contain-style:  ;
+}
+
+:where(body[data-page="admin"]) ::backdrop {
+  --tw-border-spacing-x: 0;
+  --tw-border-spacing-y: 0;
+  --tw-translate-x: 0;
+  --tw-translate-y: 0;
+  --tw-rotate: 0;
+  --tw-skew-x: 0;
+  --tw-skew-y: 0;
+  --tw-scale-x: 1;
+  --tw-scale-y: 1;
+  --tw-pan-x:  ;
+  --tw-pan-y:  ;
+  --tw-pinch-zoom:  ;
+  --tw-scroll-snap-strictness: proximity;
+  --tw-gradient-from-position:  ;
+  --tw-gradient-via-position:  ;
+  --tw-gradient-to-position:  ;
+  --tw-ordinal:  ;
+  --tw-slashed-zero:  ;
+  --tw-numeric-figure:  ;
+  --tw-numeric-spacing:  ;
+  --tw-numeric-fraction:  ;
+  --tw-ring-inset:  ;
+  --tw-ring-offset-width: 0px;
+  --tw-ring-offset-color: #fff;
+  --tw-ring-color: rgb(59 130 246 / 0.5);
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-shadow: 0 0 #0000;
+  --tw-shadow-colored: 0 0 #0000;
+  --tw-blur:  ;
+  --tw-brightness:  ;
+  --tw-contrast:  ;
+  --tw-grayscale:  ;
+  --tw-hue-rotate:  ;
+  --tw-invert:  ;
+  --tw-saturate:  ;
+  --tw-sepia:  ;
+  --tw-drop-shadow:  ;
+  --tw-backdrop-blur:  ;
+  --tw-backdrop-brightness:  ;
+  --tw-backdrop-contrast:  ;
+  --tw-backdrop-grayscale:  ;
+  --tw-backdrop-hue-rotate:  ;
+  --tw-backdrop-invert:  ;
+  --tw-backdrop-opacity:  ;
+  --tw-backdrop-saturate:  ;
+  --tw-backdrop-sepia:  ;
+  --tw-contain-size:  ;
+  --tw-contain-layout:  ;
+  --tw-contain-paint:  ;
+  --tw-contain-style:  ;
+}
+
+/*
+! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com
+*/
+
+:where(body[data-page="admin"]) *,
+:where(body[data-page="admin"]) ::before,
+:where(body[data-page="admin"]) ::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: #e5e7eb;
+}
+
+:where(body[data-page="admin"]) ::before,
+:where(body[data-page="admin"]) ::after {
+  --tw-content: "";
+}
+
+:where(html:has(body[data-page="admin"])),
+:where(body[data-page="admin"]) :host {
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  -moz-tab-size: 4;
+  -o-tab-size: 4;
+  tab-size: 4;
+  font-family:
+    ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", "Noto Color Emoji";
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(body[data-page="admin"]) {
+  margin: 0;
+  line-height: inherit;
+}
+
+:where(body[data-page="admin"]) hr {
+  height: 0;
+  color: inherit;
+  border-top-width: 1px;
+}
+
+:where(body[data-page="admin"]) abbr:where([title]) {
+  -webkit-text-decoration: underline dotted;
+  text-decoration: underline dotted;
+}
+
+:where(body[data-page="admin"]) h1,
+:where(body[data-page="admin"]) h2,
+:where(body[data-page="admin"]) h3,
+:where(body[data-page="admin"]) h4,
+:where(body[data-page="admin"]) h5,
+:where(body[data-page="admin"]) h6 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+:where(body[data-page="admin"]) a {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+:where(body[data-page="admin"]) b,
+:where(body[data-page="admin"]) strong {
+  font-weight: bolder;
+}
+
+:where(body[data-page="admin"]) code,
+:where(body[data-page="admin"]) kbd,
+:where(body[data-page="admin"]) samp,
+:where(body[data-page="admin"]) pre {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+  font-size: 1em;
+}
+
+:where(body[data-page="admin"]) small {
+  font-size: 80%;
+}
+
+:where(body[data-page="admin"]) sub,
+:where(body[data-page="admin"]) sup {
+  font-size: 75%;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+:where(body[data-page="admin"]) sub {
+  bottom: -0.25em;
+}
+
+:where(body[data-page="admin"]) sup {
+  top: -0.5em;
+}
+
+:where(body[data-page="admin"]) table {
+  text-indent: 0;
+  border-color: inherit;
+  border-collapse: collapse;
+}
+
+:where(body[data-page="admin"]) button,
+:where(body[data-page="admin"]) input,
+:where(body[data-page="admin"]) optgroup,
+:where(body[data-page="admin"]) select,
+:where(body[data-page="admin"]) textarea {
+  font-family: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  font-size: 100%;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+}
+
+:where(body[data-page="admin"]) button,
+:where(body[data-page="admin"]) select {
+  text-transform: none;
+}
+
+:where(body[data-page="admin"]) button,
+:where(body[data-page="admin"]) input:where([type="button"]),
+:where(body[data-page="admin"]) input:where([type="reset"]),
+:where(body[data-page="admin"]) input:where([type="submit"]) {
+  -webkit-appearance: button;
+  background-color: transparent;
+  background-image: none;
+}
+
+:where(body[data-page="admin"]) :-moz-focusring {
+  outline: auto;
+}
+
+:where(body[data-page="admin"]) :-moz-ui-invalid {
+  box-shadow: none;
+}
+
+:where(body[data-page="admin"]) progress {
+  vertical-align: baseline;
+}
+
+:where(body[data-page="admin"]) ::-webkit-inner-spin-button,
+:where(body[data-page="admin"]) ::-webkit-outer-spin-button {
+  height: auto;
+}
+
+:where(body[data-page="admin"]) [type="search"] {
+  -webkit-appearance: textfield;
+  outline-offset: -2px;
+}
+
+:where(body[data-page="admin"]) ::-webkit-search-decoration {
+  -webkit-appearance: none;
+}
+
+:where(body[data-page="admin"]) ::-webkit-file-upload-button {
+  -webkit-appearance: button;
+  font: inherit;
+}
+
+:where(body[data-page="admin"]) summary {
+  display: list-item;
+}
+
+:where(body[data-page="admin"]) blockquote,
+:where(body[data-page="admin"]) dl,
+:where(body[data-page="admin"]) dd,
+:where(body[data-page="admin"]) h1,
+:where(body[data-page="admin"]) h2,
+:where(body[data-page="admin"]) h3,
+:where(body[data-page="admin"]) h4,
+:where(body[data-page="admin"]) h5,
+:where(body[data-page="admin"]) h6,
+:where(body[data-page="admin"]) hr,
+:where(body[data-page="admin"]) figure,
+:where(body[data-page="admin"]) p,
+:where(body[data-page="admin"]) pre {
+  margin: 0;
+}
+
+:where(body[data-page="admin"]) fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+:where(body[data-page="admin"]) legend {
+  padding: 0;
+}
+
+:where(body[data-page="admin"]) ol,
+:where(body[data-page="admin"]) ul,
+:where(body[data-page="admin"]) menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+:where(body[data-page="admin"]) dialog {
+  padding: 0;
+}
+
+:where(body[data-page="admin"]) textarea {
+  resize: vertical;
+}
+
+:where(body[data-page="admin"]) input::-moz-placeholder,
+:where(body[data-page="admin"]) textarea::-moz-placeholder {
+  opacity: 1;
+  color: #9ca3af;
+}
+
+:where(body[data-page="admin"]) input::placeholder,
+:where(body[data-page="admin"]) textarea::placeholder {
+  opacity: 1;
+  color: #9ca3af;
+}
+
+:where(body[data-page="admin"]) button,
+:where(body[data-page="admin"]) [role="button"] {
+  cursor: pointer;
+}
+
+:where(body[data-page="admin"]) :disabled {
+  cursor: default;
+}
+
+:where(body[data-page="admin"]) img,
+:where(body[data-page="admin"]) svg,
+:where(body[data-page="admin"]) video,
+:where(body[data-page="admin"]) canvas,
+:where(body[data-page="admin"]) audio,
+:where(body[data-page="admin"]) iframe,
+:where(body[data-page="admin"]) embed,
+:where(body[data-page="admin"]) object {
+  display: block;
+  vertical-align: middle;
+}
+
+:where(body[data-page="admin"]) img,
+:where(body[data-page="admin"]) video {
+  max-width: 100%;
+  height: auto;
+}
+
+:where(body[data-page="admin"]) [hidden]:where(:not([hidden="until-found"])) {
+  display: none;
+}
+
+:where(body[data-page="admin"]),
+:where(body[data-page="admin"]) {
+  --bg-main: #faf7f2;
+  --bg-card: #f2ece1;
+  --bg-elevated: #ffffff;
+  --accent-primary: #b5a492;
+  --accent-hover: #9c8a78;
+  --badge-bg: #e6ddd0;
+  --border-line: #e3ddd3;
+  --text-primary: #2c2825;
+  --text-secondary: #756e66;
+  --accent-sage: #5e7a65;
+  --accent-terra: #b4534a;
+  --accent-amber: #c2823a;
+}
+
+[data-theme="dark"] :where(body[data-page="admin"]) {
+  --bg-main: #1c1917;
+  --bg-card: #26221f;
+  --bg-elevated: #2f2a26;
+  --accent-primary: #b5a492;
+  --accent-hover: #c8b8a6;
+  --badge-bg: #36302b;
+  --border-line: #3a342f;
+  --text-primary: #f5f0e8;
+  --text-secondary: #aba298;
+  --accent-sage: #75997e;
+  --accent-terra: #d66b61;
+  --accent-amber: #d99b52;
+}
+
+:where(body[data-page="admin"]) * {
+  box-sizing: border-box;
+}
+
+:where(body[data-page="admin"]) {
+  margin: 0;
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: "Poppins", sans-serif;
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease;
+}
+
+:where(body[data-page="admin"]) .font-brand {
+  font-family: "Cormorant Garamond", Georgia, serif;
+}
+
+:where(body[data-page="admin"]) .surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-line);
+}
+
+:where(body[data-page="admin"]) .surface-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-line);
+}
+
+:where(body[data-page="admin"]) .btn-primary {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+:where(body[data-page="admin"]) .btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+
+:where(body[data-page="admin"]) .btn-outline {
+  background-color: transparent;
+  border: 1px solid var(--border-line);
+  color: var(--text-primary);
+  transition: all 0.2s ease;
+}
+
+:where(body[data-page="admin"]) .btn-outline:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--bg-card);
+}
+
+:where(body[data-page="admin"]) .interactive-card {
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s ease,
+    border-color 0.25s ease,
+    background-color 0.25s ease;
+}
+
+:where(body[data-page="admin"]) .interactive-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent-primary);
+  box-shadow: 0 14px 30px rgba(44, 40, 37, 0.08);
+}
+
+:where(body[data-page="admin"]) .interactive-row {
+  transition:
+    transform 0.2s ease,
+    background-color 0.2s ease,
+    padding-left 0.2s ease;
+}
+
+:where(body[data-page="admin"]) .interactive-row:hover {
+  background-color: var(--bg-card);
+  padding-left: 0.65rem;
+}
+
+:where(body[data-page="admin"]) .badge-oat {
+  background-color: var(--badge-bg);
+  color: var(--text-primary);
+}
+
+:where(body[data-page="admin"]) .input-saeve {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-line);
+  color: var(--text-primary);
+}
+
+:where(body[data-page="admin"]) .input-saeve:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+}
+
+:where(body[data-page="admin"]) #toast-container {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  pointer-events: none;
+}
+
+:where(body[data-page="admin"]) .toast-msg {
+  background-color: var(--text-primary);
+  color: var(--bg-main);
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+}
+
+@media print {
+  body:where([data-page="admin"]) * {
+    visibility: hidden;
+  }
+
+
+  :where(body[data-page="admin"]) #pdf-print-sheet,
+  :where(body[data-page="admin"]) #pdf-print-sheet * {
+    visibility: visible;
+  }
+
+
+  :where(body[data-page="admin"]) #pdf-print-sheet {
+    position: fixed;
+    inset: 0;
+    background: #ffffff !important;
+    color: #1c1917 !important;
+    padding: 24px;
+    z-index: 99999;
+  }
+}
+
+:where(body[data-page="admin"]) [hidden] {
+  display: none !important;
+}
+
+:where(body[data-page="admin"]) .fixed {
+  position: fixed;
+}
+
+:where(body[data-page="admin"]) .sticky {
+  position: sticky;
+}
+
+:where(body[data-page="admin"]) .inset-0 {
+  inset: 0px;
+}
+
+:where(body[data-page="admin"]) .left-0 {
+  left: 0px;
+}
+
+:where(body[data-page="admin"]) .top-0 {
+  top: 0px;
+}
+
+:where(body[data-page="admin"]) .z-30 {
+  z-index: 30;
+}
+
+:where(body[data-page="admin"]) .z-50 {
+  z-index: 50;
+}
+
+:where(body[data-page="admin"]) .col-span-2 {
+  grid-column: span 2 / span 2;
+}
+
+:where(body[data-page="admin"]) .col-span-3 {
+  grid-column: span 3 / span 3;
+}
+
+:where(body[data-page="admin"]) .col-span-5 {
+  grid-column: span 5 / span 5;
+}
+
+:where(body[data-page="admin"]) .mb-1 {
+  margin-bottom: 0.25rem;
+}
+
+:where(body[data-page="admin"]) .mb-3 {
+  margin-bottom: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .ml-1\.5 {
+  margin-left: 0.375rem;
+}
+
+:where(body[data-page="admin"]) .mr-1 {
+  margin-right: 0.25rem;
+}
+
+:where(body[data-page="admin"]) .mr-auto {
+  margin-right: auto;
+}
+
+:where(body[data-page="admin"]) .mt-0\.5 {
+  margin-top: 0.125rem;
+}
+
+:where(body[data-page="admin"]) .mt-1 {
+  margin-top: 0.25rem;
+}
+
+:where(body[data-page="admin"]) .mt-1\.5 {
+  margin-top: 0.375rem;
+}
+
+:where(body[data-page="admin"]) .block {
+  display: block;
+}
+
+:where(body[data-page="admin"]) .inline-block {
+  display: inline-block;
+}
+
+:where(body[data-page="admin"]) .flex {
+  display: flex;
+}
+
+:where(body[data-page="admin"]) .inline-flex {
+  display: inline-flex;
+}
+
+:where(body[data-page="admin"]) .table {
+  display: table;
+}
+
+:where(body[data-page="admin"]) .grid {
+  display: grid;
+}
+
+:where(body[data-page="admin"]) .hidden {
+  display: none;
+}
+
+:where(body[data-page="admin"]) .aspect-square {
+  aspect-ratio: 1 / 1;
+}
+
+:where(body[data-page="admin"]) .h-10 {
+  height: 2.5rem;
+}
+
+:where(body[data-page="admin"]) .h-3 {
+  height: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .h-3\.5 {
+  height: 0.875rem;
+}
+
+:where(body[data-page="admin"]) .h-3\/4 {
+  height: 75%;
+}
+
+:where(body[data-page="admin"]) .h-4 {
+  height: 1rem;
+}
+
+:where(body[data-page="admin"]) .h-40 {
+  height: 10rem;
+}
+
+:where(body[data-page="admin"]) .h-56 {
+  height: 14rem;
+}
+
+:where(body[data-page="admin"]) .h-6 {
+  height: 1.5rem;
+}
+
+:where(body[data-page="admin"]) .h-\[34px\] {
+  height: 34px;
+}
+
+:where(body[data-page="admin"]) .h-full {
+  height: 100%;
+}
+
+:where(body[data-page="admin"]) .h-screen {
+  height: 100vh;
+}
+
+:where(body[data-page="admin"]) .max-h-\[88vh\] {
+  max-height: 88vh;
+}
+
+:where(body[data-page="admin"]) .max-h-\[92vh\] {
+  max-height: 92vh;
+}
+
+:where(body[data-page="admin"]) .min-h-screen {
+  min-height: 100vh;
+}
+
+:where(body[data-page="admin"]) .w-20 {
+  width: 5rem;
+}
+
+:where(body[data-page="admin"]) .w-3 {
+  width: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .w-3\.5 {
+  width: 0.875rem;
+}
+
+:where(body[data-page="admin"]) .w-4 {
+  width: 1rem;
+}
+
+:where(body[data-page="admin"]) .w-6 {
+  width: 1.5rem;
+}
+
+:where(body[data-page="admin"]) .w-full {
+  width: 100%;
+}
+
+:where(body[data-page="admin"]) .min-w-0 {
+  min-width: 0px;
+}
+
+:where(body[data-page="admin"]) .min-w-\[200px\] {
+  min-width: 200px;
+}
+
+:where(body[data-page="admin"]) .max-w-2xl {
+  max-width: 42rem;
+}
+
+:where(body[data-page="admin"]) .max-w-3xl {
+  max-width: 48rem;
+}
+
+:where(body[data-page="admin"]) .max-w-lg {
+  max-width: 32rem;
+}
+
+:where(body[data-page="admin"]) .flex-1 {
+  flex: 1 1 0%;
+}
+
+:where(body[data-page="admin"]) .shrink {
+  flex-shrink: 1;
+}
+
+:where(body[data-page="admin"]) .shrink-0 {
+  flex-shrink: 0;
+}
+
+:where(body[data-page="admin"]) .-translate-x-full {
+  --tw-translate-x: -100%;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y))
+    rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y))
+    scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+
+:where(body[data-page="admin"]) .scale-y-105 {
+  --tw-scale-y: 1.05;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y))
+    rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y))
+    scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+
+:where(body[data-page="admin"]) .cursor-pointer {
+  cursor: pointer;
+}
+
+:where(body[data-page="admin"]) .grid-cols-1 {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+:where(body[data-page="admin"]) .grid-cols-12 {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+
+:where(body[data-page="admin"]) .grid-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:where(body[data-page="admin"]) .grid-cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+:where(body[data-page="admin"]) .grid-cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+:where(body[data-page="admin"]) .flex-row {
+  flex-direction: row;
+}
+
+:where(body[data-page="admin"]) .flex-col {
+  flex-direction: column;
+}
+
+:where(body[data-page="admin"]) .flex-wrap {
+  flex-wrap: wrap;
+}
+
+:where(body[data-page="admin"]) .items-start {
+  align-items: flex-start;
+}
+
+:where(body[data-page="admin"]) .items-end {
+  align-items: flex-end;
+}
+
+:where(body[data-page="admin"]) .items-center {
+  align-items: center;
+}
+
+:where(body[data-page="admin"]) .items-baseline {
+  align-items: baseline;
+}
+
+:where(body[data-page="admin"]) .justify-end {
+  justify-content: flex-end;
+}
+
+:where(body[data-page="admin"]) .justify-center {
+  justify-content: center;
+}
+
+:where(body[data-page="admin"]) .justify-between {
+  justify-content: space-between;
+}
+
+:where(body[data-page="admin"]) .gap-1\.5 {
+  gap: 0.375rem;
+}
+
+:where(body[data-page="admin"]) .gap-2 {
+  gap: 0.5rem;
+}
+
+:where(body[data-page="admin"]) .gap-2\.5 {
+  gap: 0.625rem;
+}
+
+:where(body[data-page="admin"]) .gap-3 {
+  gap: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .gap-4 {
+  gap: 1rem;
+}
+
+:where(body[data-page="admin"]) .gap-5 {
+  gap: 1.25rem;
+}
+
+:where(body[data-page="admin"]) .gap-6 {
+  gap: 1.5rem;
+}
+
+:where(body[data-page="admin"])
+  .space-y-0\.5
+  > :not([hidden])
+  ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.125rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.125rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"]) .space-y-1 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.25rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.25rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"])
+  .space-y-1\.5
+  > :not([hidden])
+  ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.375rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"]) .space-y-2 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.5rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"])
+  .space-y-2\.5
+  > :not([hidden])
+  ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.625rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.625rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"]) .space-y-3 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(0.75rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(0.75rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"]) .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(1rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(1rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"]) .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(1.25rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"]) .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(1.5rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"]) .space-y-7 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(1.75rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(1.75rem * var(--tw-space-y-reverse));
+}
+
+:where(body[data-page="admin"]) .divide-y > :not([hidden]) ~ :not([hidden]) {
+  --tw-divide-y-reverse: 0;
+  border-top-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
+  border-bottom-width: calc(1px * var(--tw-divide-y-reverse));
+}
+
+:where(body[data-page="admin"]) .overflow-y-auto {
+  overflow-y: auto;
+}
+
+:where(body[data-page="admin"]) .truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(body[data-page="admin"]) .break-all {
+  word-break: break-all;
+}
+
+:where(body[data-page="admin"]) .rounded {
+  border-radius: 0.25rem;
+}
+
+:where(body[data-page="admin"]) .rounded-2xl {
+  border-radius: 1rem;
+}
+
+:where(body[data-page="admin"]) .rounded-3xl {
+  border-radius: 1.5rem;
+}
+
+:where(body[data-page="admin"]) .rounded-full {
+  border-radius: 9999px;
+}
+
+:where(body[data-page="admin"]) .rounded-lg {
+  border-radius: 0.5rem;
+}
+
+:where(body[data-page="admin"]) .rounded-xl {
+  border-radius: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .rounded-t-xl {
+  border-top-left-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .border {
+  border-width: 1px;
+}
+
+:where(body[data-page="admin"]) .border-b {
+  border-bottom-width: 1px;
+}
+
+:where(body[data-page="admin"]) .border-r {
+  border-right-width: 1px;
+}
+
+:where(body[data-page="admin"]) .border-t {
+  border-top-width: 1px;
+}
+
+:where(body[data-page="admin"]) .bg-black\/50 {
+  background-color: rgb(0 0 0 / 0.5);
+}
+
+:where(body[data-page="admin"]) .object-cover {
+  -o-object-fit: cover;
+  object-fit: cover;
+}
+
+:where(body[data-page="admin"]) .p-1 {
+  padding: 0.25rem;
+}
+
+:where(body[data-page="admin"]) .p-1\.5 {
+  padding: 0.375rem;
+}
+
+:where(body[data-page="admin"]) .p-2 {
+  padding: 0.5rem;
+}
+
+:where(body[data-page="admin"]) .p-2\.5 {
+  padding: 0.625rem;
+}
+
+:where(body[data-page="admin"]) .p-3 {
+  padding: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .p-3\.5 {
+  padding: 0.875rem;
+}
+
+:where(body[data-page="admin"]) .p-4 {
+  padding: 1rem;
+}
+
+:where(body[data-page="admin"]) .p-5 {
+  padding: 1.25rem;
+}
+
+:where(body[data-page="admin"]) .p-6 {
+  padding: 1.5rem;
+}
+
+:where(body[data-page="admin"]) .p-8 {
+  padding: 2rem;
+}
+
+:where(body[data-page="admin"]) .px-2 {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+:where(body[data-page="admin"]) .px-2\.5 {
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+}
+
+:where(body[data-page="admin"]) .px-3 {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .px-3\.5 {
+  padding-left: 0.875rem;
+  padding-right: 0.875rem;
+}
+
+:where(body[data-page="admin"]) .px-4 {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+:where(body[data-page="admin"]) .px-5 {
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+:where(body[data-page="admin"]) .py-0\.5 {
+  padding-top: 0.125rem;
+  padding-bottom: 0.125rem;
+}
+
+:where(body[data-page="admin"]) .py-1 {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+:where(body[data-page="admin"]) .py-1\.5 {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+:where(body[data-page="admin"]) .py-2 {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+:where(body[data-page="admin"]) .py-2\.5 {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+:where(body[data-page="admin"]) .py-3 {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .py-3\.5 {
+  padding-top: 0.875rem;
+  padding-bottom: 0.875rem;
+}
+
+:where(body[data-page="admin"]) .py-4 {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+:where(body[data-page="admin"]) .pb-2 {
+  padding-bottom: 0.5rem;
+}
+
+:where(body[data-page="admin"]) .pb-2\.5 {
+  padding-bottom: 0.625rem;
+}
+
+:where(body[data-page="admin"]) .pb-3 {
+  padding-bottom: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .pb-4 {
+  padding-bottom: 1rem;
+}
+
+:where(body[data-page="admin"]) .pr-1 {
+  padding-right: 0.25rem;
+}
+
+:where(body[data-page="admin"]) .pr-2 {
+  padding-right: 0.5rem;
+}
+
+:where(body[data-page="admin"]) .pr-3 {
+  padding-right: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .pt-1 {
+  padding-top: 0.25rem;
+}
+
+:where(body[data-page="admin"]) .pt-2 {
+  padding-top: 0.5rem;
+}
+
+:where(body[data-page="admin"]) .pt-3 {
+  padding-top: 0.75rem;
+}
+
+:where(body[data-page="admin"]) .pt-4 {
+  padding-top: 1rem;
+}
+
+:where(body[data-page="admin"]) .text-left {
+  text-align: left;
+}
+
+:where(body[data-page="admin"]) .text-center {
+  text-align: center;
+}
+
+:where(body[data-page="admin"]) .text-right {
+  text-align: right;
+}
+
+:where(body[data-page="admin"]) .font-mono {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
+}
+
+:where(body[data-page="admin"]) .text-2xl {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+
+:where(body[data-page="admin"]) .text-3xl {
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+}
+
+:where(body[data-page="admin"]) .text-\[10px\] {
+  font-size: 10px;
+}
+
+:where(body[data-page="admin"]) .text-\[11px\] {
+  font-size: 11px;
+}
+
+:where(body[data-page="admin"]) .text-lg {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+
+:where(body[data-page="admin"]) .text-sm {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+:where(body[data-page="admin"]) .text-xl {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+:where(body[data-page="admin"]) .text-xs {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+:where(body[data-page="admin"]) .font-bold {
+  font-weight: 700;
+}
+
+:where(body[data-page="admin"]) .font-medium {
+  font-weight: 500;
+}
+
+:where(body[data-page="admin"]) .font-normal {
+  font-weight: 400;
+}
+
+:where(body[data-page="admin"]) .font-semibold {
+  font-weight: 600;
+}
+
+:where(body[data-page="admin"]) .uppercase {
+  text-transform: uppercase;
+}
+
+:where(body[data-page="admin"]) .capitalize {
+  text-transform: capitalize;
+}
+
+:where(body[data-page="admin"]) .leading-none {
+  line-height: 1;
+}
+
+:where(body[data-page="admin"]) .leading-relaxed {
+  line-height: 1.625;
+}
+
+:where(body[data-page="admin"]) .tracking-\[0\.16em\] {
+  letter-spacing: 0.16em;
+}
+
+:where(body[data-page="admin"]) .tracking-\[0\.24em\] {
+  letter-spacing: 0.24em;
+}
+
+:where(body[data-page="admin"]) .tracking-wider {
+  letter-spacing: 0.05em;
+}
+
+:where(body[data-page="admin"]) .tracking-widest {
+  letter-spacing: 0.1em;
+}
+
+:where(body[data-page="admin"]) .text-white {
+  --tw-text-opacity: 1;
+  color: rgb(255 255 255 / var(--tw-text-opacity, 1));
+}
+
+:where(body[data-page="admin"]) .underline {
+  text-decoration-line: underline;
+}
+
+:where(body[data-page="admin"]) .shadow-2xl {
+  --tw-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --tw-shadow-colored: 0 25px 50px -12px var(--tw-shadow-color);
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+}
+
+:where(body[data-page="admin"]) .brightness-110 {
+  --tw-brightness: brightness(1.1);
+  filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast)
+    var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate)
+    var(--tw-sepia) var(--tw-drop-shadow);
+}
+
+:where(body[data-page="admin"]) .filter {
+  filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast)
+    var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate)
+    var(--tw-sepia) var(--tw-drop-shadow);
+}
+
+:where(body[data-page="admin"]) .transition-all {
+  transition-property: all;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
+}
+
+:where(body[data-page="admin"]) .duration-200 {
+  transition-duration: 200ms;
+}
+
+:where(body[data-page="admin"]) .duration-300 {
+  transition-duration: 300ms;
+}
+
+:where(body[data-page="admin"]) .hover\:opacity-90:hover {
+  opacity: 0.9;
+}
+
+@media (min-width: 640px) {
+  :where(body[data-page="admin"]) .sm\:col-span-2 {
+    grid-column: span 2 / span 2;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:col-span-3 {
+    grid-column: span 3 / span 3;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:col-span-4 {
+    grid-column: span 4 / span 4;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:col-span-5 {
+    grid-column: span 5 / span 5;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:w-6 {
+    width: 1.5rem;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:grid-cols-12 {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:grid-cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:grid-cols-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:grid-cols-6 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:gap-2 {
+    gap: 0.5rem;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:gap-6 {
+    gap: 1.5rem;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:p-6 {
+    padding: 1.5rem;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:p-7 {
+    padding: 1.75rem;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:text-3xl {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+  }
+
+
+  :where(body[data-page="admin"]) .sm\:text-4xl {
+    font-size: 2.25rem;
+    line-height: 2.5rem;
+  }
+}
+
+@media (min-width: 768px) {
+  :where(body[data-page="admin"]) .md\:block {
+    display: block;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:inline-block {
+    display: inline-block;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:inline {
+    display: inline;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:hidden {
+    display: none;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:w-64 {
+    width: 16rem;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:flex-1 {
+    flex: 1 1 0%;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .md\:flex-row {
+    flex-direction: row;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:justify-between {
+    justify-content: space-between;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:p-4 {
+    padding: 1rem;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:p-5 {
+    padding: 1.25rem;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:px-3 {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:px-3\.5 {
+    padding-left: 0.875rem;
+    padding-right: 0.875rem;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:text-left {
+    text-align: left;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:text-3xl {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+  }
+
+
+  :where(body[data-page="admin"]) .md\:tracking-\[0\.22em\] {
+    letter-spacing: 0.22em;
+  }
+}
+
+@media (min-width: 1024px) {
+  :where(body[data-page="admin"]) .lg\:col-span-5 {
+    grid-column: span 5 / span 5;
+  }
+
+
+  :where(body[data-page="admin"]) .lg\:col-span-7 {
+    grid-column: span 7 / span 7;
+  }
+
+
+  :where(body[data-page="admin"]) .lg\:h-\[calc\(100vh-8rem\)\] {
+    height: calc(100vh - 8rem);
+  }
+
+
+  :where(body[data-page="admin"]) .lg\:h-full {
+    height: 100%;
+  }
+
+
+  :where(body[data-page="admin"]) .lg\:grid-cols-12 {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .lg\:grid-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .lg\:overflow-y-auto {
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1280px) {
+  :where(body[data-page="admin"]) .xl\:col-span-5 {
+    grid-column: span 5 / span 5;
+  }
+
+
+  :where(body[data-page="admin"]) .xl\:col-span-7 {
+    grid-column: span 7 / span 7;
+  }
+
+
+  :where(body[data-page="admin"]) .xl\:grid-cols-12 {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+
+  :where(body[data-page="admin"]) .xl\:grid-cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+body:where([data-page="admin"]) {
+  display: flex;
+  flex-direction: row;
+  min-height: 100vh;
+}
+
+body[data-page="admin"] #admin-root input.flex-1 {
+  min-width: 0;
+}
+
+body[data-page="kasir"] #bill-panel > #bill {
+  flex: none;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+body[data-page="kasir"] #bill > div {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+body[data-page="admin"] #product-modal > div {
+  max-width: 60rem;
+}
+
+:where(body[data-page="admin"]) .sum {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+:where(body[data-page="admin"]) .sum.t {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  color: var(--gold);
+  font-size: 1.3rem;
+}
+
+:where(body[data-page="admin"]) .rc {
+  max-width: 380px;
+  margin: 0 auto;
+  background: #faf7f2;
+  box-shadow: var(--sh);
+  padding: 26px 24px;
+  position: relative;
+  text-align: center;
+  border: 1px solid var(--line);
+}
+
+:where(body[data-page="admin"]) .rc .logo {
+  display: block;
+  font-size: 1.6rem;
+  color: var(--gold);
+}
+
+:where(body[data-page="admin"]) .rc hr {
+  border: 0;
+  border-top: 1px dashed var(--gl);
+  margin: 14px 0;
+}
+
+:where(body[data-page="admin"]) .rc .sum {
+  text-align: left;
+}
+
+:where(body[data-page="admin"]) .rc-contact {
+  font-size: 0.8rem;
+  color: var(--mut);
+}
+
+:where(body[data-page="admin"]) .stamp {
+  position: absolute;
+  right: 18px;
+  bottom: 110px;
+  transform: rotate(-8deg);
+  border: 2px solid var(--maroon);
+  color: var(--maroon);
+  padding: 2px 12px;
+  letter-spacing: 0.2em;
+  opacity: 0.55;
+  font-weight: 600;
+}
+
+@media print {
+  :where(body[data-page="admin"]) .rc {
+    box-shadow: none;
+  }
+}
+
+:where(body[data-page="admin"]) .rc-note {
+  margin: 2px 0 10px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--mut);
+}
+
+:where(body[data-page="admin"]) .rc .logo {
+  color: var(--head);
+}
+
+:where(body[data-page="admin"]) .sum.t {
+  color: var(--head);
+}
+
+@media print {
+  body:where([data-page="admin"]).printing-rc * {
+    visibility: hidden;
+  }
+
+  body:where([data-page="admin"]).printing-rc .rc,
+  body:where([data-page="admin"]).printing-rc .rc * {
+    visibility: visible;
+  }
+
+  body:where([data-page="admin"]).printing-rc .rc {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    box-shadow: none;
+  }
+}
+
+#admin-receipt {
+  display: none;
+}
+
+@media print {
+  #admin-receipt {
+    display: block;
+  }
+}
+
+@media print {
+  body:where([data-page="admin"]):has(> #admin-receipt) {
+    display: block;
+    background: #fff;
+  }
+
+  body[data-page="admin"]:has(> #admin-receipt) > :not(#admin-receipt) {
+    display: none !important;
+  }
+
+  body[data-page="admin"] #admin-receipt,
+  body[data-page="admin"] #admin-receipt * {
+    visibility: visible !important;
+  }
+
+  body[data-page="admin"] #admin-receipt .rc {
+    position: static;
+    width: 80mm;
+    margin: 0;
+    box-shadow: none;
+  }
+}
+
+body[data-page="admin"] #pm-cover {
+  flex-wrap: wrap;
+}
+
+body[data-page="kasir"] .pos-color {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+
+body[data-page="kasir"] .pos-sizes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+body[data-page="kasir"] .pos-size {
+  min-height: 48px;
+  border: 1px solid var(--accent-primary);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  line-height: 1.1;
+}
+
+body[data-page="kasir"] .pos-size b {
+  display: block;
+  font-size: 1.1rem;
+}
+
+body[data-page="kasir"] .pos-size small {
+  display: block;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+body[data-page="kasir"] .pos-size:hover:not(:disabled) {
+  background: var(--badge-bg);
+}
+
+body[data-page="kasir"] .pos-size:disabled {
+  opacity: 0.35;
+  text-decoration: line-through;
+  border-color: var(--border-line);
+}
+
+body[data-page="admin"] #badge-low-stock {
+  display: none !important;
+}
+
+body[data-page="admin"] article p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

@@ -1,1570 +1,2050 @@
-/*
- * app.js
- * Halaman pembeli (toko SAEVÉ). Routing memakai hash: #/koleksi, #/produk/1, dst.
- * Bergantung pada: common.js, api.js, dan pdf.js (pdfjsLib).
- */
-
-/* ===== Konfigurasi ===== */
-
-const CART_KEY = 'saeve-cart-v2';
-const CATALOG_PDF_URL = '/saeve/SAEVE-Catalog-2026.pdf';
-const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
-const CATALOG_CATEGORIES = ['semua', ...PRODUCT_CATEGORIES];
-/* Nama kolom varian di tampilan: kolom pertama selalu "Tipe"; kolom kedua "Ukuran" untuk cincin, "Varian" untuk produk lain.
- * (Di database tetap kolom color = tipe, size = varian/ukuran.) */
-function variantAxisLabel(category) {
-  return /cincin|ring/i.test(String(category || '')) ? 'Ukuran' : 'Varian';
-}
-
-/* Alamat toko, tampil di struk pesanan "Ambil di toko" */
-const STORE_ADDRESS = 'Perum Villa Asri Blok B4 Sukowidi No. 1, Lingkungan Sukowidi, Klatak, Kalipuro, Banyuwangi, Jawa Timur 68421';
-
-/*
- * Tahap pesanan yang ditampilkan di struk.
- * - Ambil di toko: tanpa ongkir dan pengiriman, diganti "Siap diambil".
- * - Diantar dengan ongkir otomatis (RajaOngkir): tidak ada tahap "Menunggu ongkir".
- * - Diantar dengan ongkir manual: tahap "Menunggu ongkir" tetap ada.
- */
-function orderSteps(order) {
-  if (order.delivery !== 'kirim') return ['menunggu_bayar', 'diproses', 'siap_ambil', 'selesai'];
-  return order.shippingCourier
-    ? ['menunggu_bayar', 'diproses', 'dikirim', 'selesai']
-    : ['menunggu_ongkir', 'menunggu_bayar', 'diproses', 'dikirim', 'selesai'];
-}
-
-function stepLabel(step) {
-  return STATUS_LABELS[step] || (step === 'siap_ambil' ? 'Siap diambil' : step);
-}
-
-/* Isi dengan path foto galeri, contoh: ['/saeve/img/g1.jpg', ...].
- * Kosong = otomatis memakai foto produk dari admin; kalau belum ada foto, kartu placeholder. */
-const GALLERY_PHOTOS = [];
-
-const WA_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15L2 22l5.2-1.4A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.2 1.4 2.5 1.5.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.8-.1 1.4z"/></svg>';
-
-/* Warna swatch di halaman detail. Kalau varian punya field `hex`, itu yang dipakai lebih dulu. */
-const COLOR_HEX = {
-  brown: '#B08560', aurora: '#C934E0', ruby: '#A3262A', red: '#B3262B', pink: '#E8A0B4',
-  rose: '#D9A0A0', 'rose gold': '#C9967A', gold: '#C9A24B', silver: '#C4C4C4', white: '#F4F1EA',
-  black: '#222', purple: '#7B2D8E', blue: '#4F7CAC', green: '#4F8A6B', pastel: '#E7D3E6',
-  clear: '#E8E4DC', peach: '#F0B99B', lilac: '#BFA3D6',
-  amethyst: '#9966CC', sage: '#9CAF88', champagne: '#E8D5B0', 'ice blue': '#BFDDEB',
-  cactus: '#6B8F5E', cherry: '#B0213A', bloom: '#D98BA8', muse: '#8E6FA8',
-  denim: '#3A4F7A', 'ruby bloom': '#B03050', watermelon: '#E0566B',
-};
-
-function swatchColor(product, name) {
-  const variant = product.variants.find((v) => v.color === name);
-  return (variant && variant.hex) || COLOR_HEX[String(name).toLowerCase()] || product.color || '#D9C9A8';
-}
-
-/* Dipakai saat klik menu Gallery/Kontak dari halaman selain beranda */
-let pendingScroll = null;
-
-
-/* ===== Keranjang ===== */
-
-let cart = [];
-try {
-  cart = JSON.parse(localStorage.getItem(CART_KEY)) || [];
-} catch (error) {
-  /* data keranjang rusak: mulai dari kosong */
-}
-
-function saveCart() {
-  localStorage.setItem(CART_KEY, JSON.stringify(cart));
-  const counter = $('#cnt');
-  if (counter) {
-    const total = cart.reduce((sum, item) => sum + item.qty, 0);
-    counter.textContent = total;
-    counter.hidden = total === 0;
-  }
-}
-
-/* Voucher yang sudah dicek di halaman checkout: { code, type, value, subtotal, discount } atau null */
-let appliedVoucher = null;
-
-/* Ongkir otomatis (RajaOngkir). Samakan SHIPPING_DEFAULT_WEIGHT dengan DEFAULT_ITEM_WEIGHT di StoreController. */
-const SHIPPING_DEFAULT_WEIGHT = 100; // gram per item, dipakai kalau produk belum punya berat
-/* Kurir yang dicek sekaligus saat pembeli memilih kota. Ganti isi daftar ini kalau mau kurir lain. */
-const SHIPPING_COURIERS = ['jne', 'jnt', 'anteraja'];
-let shippingChoice = null; // { destinationId, label, courier, service, cost, etd } atau null
-let shippingDestination = null; // wilayah tujuan yang dipilih pembeli (hasil pencarian RajaOngkir) atau null
-let shippingFailed = false; // true kalau RajaOngkir gagal dihubungi (pesanan kembali ke cara manual)
-
-function cartWeight() {
-  return cart.reduce((sum, item) => {
-    const found = API.findVariant(item.variantId);
-    const weight = (found && Number(found.product.weight)) || SHIPPING_DEFAULT_WEIGHT;
-    return sum + weight * item.qty;
-  }, 0);
-}
-
-function cartTotal() {
-  return cart.reduce((sum, item) => {
-    const found = API.findVariant(item.variantId);
-    return sum + (found ? found.product.price * item.qty : 0);
-  }, 0);
-}
-
-/* Tampilkan diskon, ongkir, dan total di ringkasan checkout */
-function renderTotals() {
-  const box = $('#cktot');
-  const form = $('#co');
-  if (!box || !form) return;
-
-  const ship = form.elements.delivery.value === 'kirim' ? shippingChoice : null;
-  const discount = appliedVoucher ? appliedVoucher.discount : 0;
-  const total = cartTotal() - discount + (ship ? ship.cost : 0);
-
-  let html = '';
-  if (appliedVoucher) {
-    html += `<div class="ck-sub"><span>Diskon (${escapeHtml(appliedVoucher.code)})</span><span>−${formatRupiahDot(discount)}</span></div>`;
-  }
-  if (ship) {
-    html += `<div class="ck-sub"><span>Ongkir (${escapeHtml(ship.label)})</span><span>${formatRupiahDot(ship.cost)}</span></div>`;
-  }
-  if (appliedVoucher || ship) {
-    html += `<div class="ck-sub t"><span>Total</span><span>${formatRupiahDot(total)}</span></div>`;
-  }
-  box.innerHTML = html;
-}
-
-
-/* ===== Potongan HTML yang dipakai berulang ===== */
-
-function whatsappLink(number, text) {
-  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
-}
-
-function pageHeader(eyebrow, title, subtitle) {
-  return `
-    <div class="hd">
-      ${eyebrow ? `<div class="eb${eyebrow === 'SAEVÉ' ? ' brand' : ''}">${eyebrow}</div>` : ''}
-      <h1>${title}</h1>
-      <div class="rule"></div>
-      ${subtitle ? `<p class="sub">${subtitle}</p>` : ''}
-    </div>`;
-}
-
-function stockTag(product) {
-  const totalStock = product.variants.reduce((sum, variant) => sum + variant.stock, 0);
-  if (totalStock === 0) return '<span class="tag">Habis</span>';
-  if (totalStock <= 5) return '<span class="tag">Stok terbatas</span>';
-  return '';
-}
-
-/* Tampilan "belum ada foto". Gaya dibuat inline supaya tidak perlu ubah style.css. */
-function noImageHtml(compact) {
-  return `<div class="no-img" role="img" aria-label="Foto belum tersedia" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;${compact ? 'aspect-ratio:1/1;' : 'min-height:320px;aspect-ratio:6/5;'}background:#ece3d3;color:#9a8d78;border-radius:4px;font-size:.85rem;letter-spacing:.08em;text-transform:uppercase;text-align:center">
-    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 9"/></svg>
-    <span>Foto belum tersedia</span>
-  </div>`;
-}
-
-/* Sampul produk: foto umum (tanpa warna) lebih dulu; kalau tidak ada, foto pertama yang ada. */
-function coverPhoto(product) {
-  const photos = product.photos || [];
-  return photos.find((photo) => !photo.color) || photos[0];
-}
-
-/* Kartu produk: pakai sampul dari admin; kalau belum ada, huruf pertama nama produk */
-function productCard(product) {
-  const cover = coverPhoto(product);
-  return `
-    <a class="card" href="#/produk/${product.id}">
-      <div class="ph" style="--c:${product.color}">${cover
-        ? `<img src="${escapeHtml(cover.url)}" alt="${escapeHtml(product.name)}" loading="lazy">`
-        : escapeHtml(product.name[0])}</div>
-      <h3>${escapeHtml(product.name)}</h3>
-      <span class="price">${formatRupiahCard(product.price)}</span> ${stockTag(product)}
-    </a>`;
-}
-
-
-/* ===== Galeri (carousel) ===== */
-
-function galleryHtml() {
-  // Otomatis: satu foto sampul dari tiap produk (maks. 9); kartunya bisa diklik ke halaman produk.
-  // Kalau GALLERY_PHOTOS diisi manual, kartunya hanya foto (tanpa tautan).
-  const auto = API.getProducts('semua')
-    .filter((product) => (product.photos || []).length)
-    .slice(0, 9)
-    .map((product) => ({ src: coverPhoto(product).url, id: product.id, name: product.name }));
-  const items = GALLERY_PHOTOS.length ? GALLERY_PHOTOS.map((src) => ({ src })) : auto;
-
-  const cards = items.length
-    ? items.map((item) => item.id
-      ? `<a class="car-card" href="#/produk/${item.id}" aria-label="Lihat ${escapeHtml(item.name)}"><img src="${escapeHtml(item.src)}" alt="" loading="lazy"><span class="car-cap">${escapeHtml(item.name)}</span></a>`
-      : `<div class="car-card"><img src="${escapeHtml(item.src)}" alt="" loading="lazy"></div>`)
-    : Array.from({ length: 6 }, () => '<div class="car-card"></div>');
-  const pages = Math.ceil(cards.length / 3);
-  const dots = Array.from({ length: pages }, (_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('');
-
-  return `
-    <div class="car">
-      <div class="car-track">${cards.join('')}</div>
-      <button class="car-btn prev" aria-label="Sebelumnya"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <button class="car-btn next" aria-label="Berikutnya"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 5l7 7-7 7"/></svg></button>
-    </div>
-    <div class="dots">${dots}</div>`;
-}
-
-function initGallery() {
-  const track = $('.car-track');
-  if (!track) return;
-  const step = () => track.clientWidth + 14;
-
-  $('.car-btn.prev').onclick = () => track.scrollBy({ left: -step(), behavior: 'smooth' });
-  $('.car-btn.next').onclick = () => track.scrollBy({ left: step(), behavior: 'smooth' });
-  track.onscroll = () => {
-    const index = Math.round(track.scrollLeft / step());
-    $$('.dots i').forEach((dot, i) => dot.classList.toggle('on', i === index));
-  };
-}
-
-
-/* ===== Panel keranjang "Pesanan Anda" (drawer dari kanan) ===== */
-
-const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>';
-
-function ensureDrawer() {
-  let drawer = $('#drawer');
-  if (drawer) return drawer;
-
-  drawer = document.createElement('div');
-  drawer.id = 'drawer';
-  drawer.className = 'drawer-back';
-  drawer.innerHTML = `
-    <aside class="drawer" role="dialog" aria-label="Pesanan Anda">
-      <header class="dr-head">
-        <h2>Pesanan Anda</h2>
-        <button type="button" class="dr-close" aria-label="Tutup">${CLOSE_ICON}</button>
-      </header>
-      <div class="dr-list" id="drList"></div>
-      <footer class="dr-foot" id="drFoot"></footer>
-    </aside>`;
-  document.body.appendChild(drawer);
-
-  drawer.addEventListener('click', onDrawerClick);
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeCart();
-  });
-  return drawer;
-}
-
-function renderDrawer() {
-  const items = cart.map((item, index) => {
-    const found = API.findVariant(item.variantId);
-    if (!found) return '';
-    const { product, variant } = found;
-    return `
-      <div class="dr-item">
-        <div class="dr-top">
-          <div>
-            <div class="dr-name">${escapeHtml(product.name)}</div>
-            <div class="dr-var">${variantLabel(variant.color, variant.size)}</div>
-          </div>
-          <button type="button" class="dr-del" data-dr-del="${index}">Hapus</button>
-        </div>
-        <div class="dr-bot">
-          <div class="qty">
-            <button type="button" data-dr-dec="${index}" aria-label="Kurangi">−</button>
-            <span>${item.qty}</span>
-            <button type="button" data-dr-inc="${index}" aria-label="Tambah">+</button>
-          </div>
-          <span class="price">${formatRupiah(product.price * item.qty)}</span>
-        </div>
-      </div>`;
-  }).join('');
-
-  $('#drList').innerHTML = cart.length ? items : '<p class="sub center dr-empty">Keranjang masih kosong.</p>';
-  $('#drFoot').innerHTML = cart.length
-    ? `
-      <div class="dr-sum"><span>Subtotal</span><span class="price">${formatRupiah(cartTotal())}</span></div>
-      <p class="dr-note">Ongkir dihitung di halaman checkout</p>
-      <a class="btn pri dr-go" href="#/checkout" data-dr-go>Lanjut ke checkout</a>`
-    : '<a class="btn pri dr-go" href="#/koleksi" data-dr-go>Lihat koleksi</a>';
-}
-
-function onDrawerClick(event) {
-  const target = event.target;
-
-  if (target.id === 'drawer' || target.closest('.dr-close') || target.closest('[data-dr-go]')) {
-    closeCart();
-    return; // link checkout/koleksi tetap berjalan
-  }
-
-  const dec = target.closest('[data-dr-dec]');
-  const inc = target.closest('[data-dr-inc]');
-  const del = target.closest('[data-dr-del]');
-
-  if (dec) {
-    const item = cart[+dec.dataset.drDec];
-    if (item) item.qty = Math.max(1, item.qty - 1);
-  } else if (inc) {
-    const item = cart[+inc.dataset.drInc];
-    const found = item && API.findVariant(item.variantId);
-    if (found && item.qty + 1 > found.variant.stock) return showToast('Stok tidak cukup');
-    if (item) item.qty += 1;
-  } else if (del) {
-    cart.splice(+del.dataset.drDel, 1);
-  } else {
-    return;
-  }
-
-  saveCart();
-  renderDrawer();
-}
-
-function openCart() {
-  const drawer = ensureDrawer();
-  renderDrawer();
-  document.body.classList.add('lock');
-  requestAnimationFrame(() => drawer.classList.add('open'));
-}
-
-function closeCart() {
-  document.body.classList.remove('lock');
-  const drawer = $('#drawer');
-  if (drawer) drawer.classList.remove('open');
-}
-
-
-/* ===== Pilih voucher (lembar dari bawah, seperti marketplace) ===== */
-
-function closeVoucherSheet() {
-  document.body.classList.remove('lock');
-  const sheet = $('#vmSheet');
-  if (sheet) sheet.classList.remove('open');
-}
-
-function ensureVoucherSheet() {
-  let sheet = $('#vmSheet');
-  if (sheet) return sheet;
-
-  sheet = document.createElement('div');
-  sheet.id = 'vmSheet';
-  sheet.className = 'vm-back';
-  sheet.innerHTML = `
-    <div class="vm" role="dialog" aria-label="Pilih voucher">
-      <header class="vm-head">
-        <h2>Voucher</h2>
-        <button type="button" class="vm-x" aria-label="Tutup">${CLOSE_ICON}</button>
-      </header>
-      <form class="vm-code" id="vmCodeForm" autocomplete="off">
-        <input id="vmCode" type="text" maxlength="30" placeholder="Punya kode voucher? Masukkan di sini">
-        <button type="submit" class="btn pri">Terapkan</button>
-      </form>
-      <p class="vm-err" id="vmErr" role="alert"></p>
-      <div class="vm-list" id="vmList"></div>
-    </div>`;
-  document.body.appendChild(sheet);
-
-  sheet.addEventListener('click', (event) => {
-    if (event.target.id === 'vmSheet' || event.target.closest('.vm-x')) closeVoucherSheet();
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeVoucherSheet();
-  });
-  return sheet;
-}
-
-/* Nilai singkat untuk sisi kiri kartu: "20%" atau "Rp 25rb" */
-function voucherShort(voucher) {
-  if (voucher.type === 'persen') return voucher.value + '%';
-  if (voucher.value >= 1000 && voucher.value % 1000 === 0) return 'Rp ' + voucher.value / 1000 + 'rb';
-  return formatRupiah(voucher.value);
-}
-
-function voucherCard(voucher, selectedCode) {
-  const isSelected = voucher.code === selectedCode;
-  const until = voucher.endsAt
-    ? new Date(voucher.endsAt + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-    : '';
-
-  const terms = [
-    voucher.type === 'persen' ? `Diskon ${voucher.value}%` : `Potongan ${formatRupiah(voucher.value)}`,
-    voucher.minSpend ? `Min. belanja ${formatRupiah(voucher.minSpend)}` : 'Tanpa minimum belanja',
-    until ? `Berlaku s/d ${until}` : '',
-    voucher.remaining !== null ? `Kuota tersisa ${voucher.remaining}` : '',
-  ].filter(Boolean).map((line) => `<div class="vc-tc">${line}</div>`).join('');
-
-  const note = !voucher.eligible
-    ? `<div class="vc-note">${escapeHtml(voucher.reason)}</div>`
-    : `<div class="vc-save">Hemat ${formatRupiah(voucher.discount)} untuk pesananmu</div>`;
-
-  const action = !voucher.eligible
-    ? ''
-    : isSelected
-      ? '<span class="vc-picked">Dipakai</span>'
-      : `<button type="button" class="btn pri" data-vc="${escapeHtml(voucher.code)}">Pakai</button>`;
-
-  return `
-    <div class="vc-card ${voucher.eligible ? '' : 'off'} ${isSelected ? 'on' : ''}">
-      <div class="vc-val"><b>${voucherShort(voucher)}</b><small>${voucher.type === 'persen' ? 'Diskon' : 'Potongan'}</small></div>
-      <div class="vc-body">
-        <div class="vc-code">${escapeHtml(voucher.code)}</div>
-        ${terms}
-        ${note}
-      </div>
-      <div class="vc-act">${action}</div>
-    </div>`;
-}
-
-async function openVoucherSheet(onPick, selectedCode) {
-  const sheet = ensureVoucherSheet();
-  const list = $('#vmList');
-
-  const codeForm = $('#vmCodeForm');
-  const codeInput = $('#vmCode');
-  const errorBox = $('#vmErr');
-  errorBox.textContent = '';
-  codeInput.value = '';
-
-  // Voucher khusus: hanya bisa dipakai dengan mengetik kodenya. Pesan error tampil di dalam lembar ini
-  // (toast biasa tertutup lembar), jadi pembeli selalu melihat alasannya.
-  codeForm.onsubmit = async (event) => {
-    event.preventDefault();
-    const code = codeInput.value.trim();
-    if (!code) {
-      errorBox.textContent = 'Masukkan kode voucher.';
-      return;
-    }
-
-    errorBox.textContent = '';
-    try {
-      await onPick(code);
-      closeVoucherSheet();
-    } catch (error) {
-      errorBox.textContent = error.message;
-    }
-  };
-
-  list.innerHTML = '<p class="sub center">Memuat voucher…</p>';
-  list.onclick = null;
-  document.body.classList.add('lock');
-  requestAnimationFrame(() => sheet.classList.add('open'));
-
-  let vouchers;
-  try {
-    vouchers = await apiRequest('/vouchers/available', {
-      method: 'POST',
-      body: JSON.stringify({ lines: cart.map((item) => ({ variantId: item.variantId, qty: item.qty })) }),
-    });
-  } catch (error) {
-    list.innerHTML = `<p class="sub center">${escapeHtml(error.message)}</p>`;
-    return;
-  }
-
-  list.innerHTML = vouchers.length
-    ? vouchers.map((voucher) => voucherCard(voucher, selectedCode)).join('')
-    : '<p class="sub center">Belum ada voucher yang tersedia saat ini.</p>';
-
-  list.onclick = async (event) => {
-    const button = event.target.closest('[data-vc]');
-    if (!button) return;
-
-    button.disabled = true;
-    errorBox.textContent = '';
-    try {
-      await onPick(button.dataset.vc);
-      closeVoucherSheet();
-    } catch (error) {
-      errorBox.textContent = error.message;
-      button.disabled = false;
-    }
-  };
-}
-
-
-/* Bagian Gallery dan Kontak di bawah daftar koleksi (tujuan menu Gallery / Kontak) */
-function homeSections() {
-  const waMessage = 'Halo, saya tertarik dengan katalog produk SAEVÉ dan ingin bertanya lebih lanjut.';
-
-  return `
-      <section class="gallery" id="gallery">
-        <div class="hd">
-          <div class="eb brand">SAEVÉ</div>
-          <h2>Gallery</h2>
-          <div class="rule"></div>
-        </div>
-        ${galleryHtml()}
-      </section>
-
-      <section class="kontak-sec" id="kontak">
-        <div class="hd">
-          <h2>Kontak</h2>
-          <div class="rule"></div>
-        </div>
-        <div class="kontak">
-          ${WA_CONTACTS.map((contact) => `
-            <a class="wa" target="_blank" rel="noopener" href="${whatsappLink(contact.number, waMessage)}">
-              ${WA_ICON}
-              <div><b>Chat ${contact.name}</b><span>${contact.display}</span></div>
-            </a>`).join('')}
-        </div>
-      </section>`;
-}
-
-/* ===== Halaman (view) =====
- * Setiap view mengembalikan string HTML. Event dipasang terpisah di bind().
- */
-
-const views = {
-  /* ---- Beranda = halaman Koleksi (semua produk) ---- */
-  home() {
-    return views.koleksi([]);
-  },
-
-  /* ---- Koleksi per kategori, lalu Gallery dan Kontak ---- */
-  koleksi(params) {
-    const category = params[0] || 'semua';
-    const pills = CATALOG_CATEGORIES.map((c) => `
-      <a class="pill ${c === category ? 'on' : ''}" href="#/koleksi/${c}">${categoryLabel(c)}</a>
-    `).join('');
-
-    const cards = API.getProducts(category).map(productCard).join('')
-      || '<p class="sub">Produk tidak ditemukan.</p>';
-
-    return `<div class="page-koleksi">` + pageHeader('SAEVÉ', 'Koleksi', 'Perhiasan handmade dengan manik kristal dan rantai rose gold.') + `
-      <div class="pills">${pills}</div>
-      <div class="grid">${cards}</div>
-      </div>
-      ${homeSections()}
-
-      <a class="fab fab-cat" href="${CATALOG_PDF_URL}" download>
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg></span>
-        <span>Unduh Katalog</span>
-      </a>`;
-  },
-
-  /* ---- Detail produk ---- */
-  produk(params) {
-    const product = API.getProduct(params[0]);
-    if (!product) return '<p>Produk tidak ditemukan.</p>';
-
-    const colors = [...new Set(product.variants.map((variant) => variant.color))];
-    const hasSizes = product.variants.some((variant) => variant.size);
-    const swatches = colors.map((name) => `
-      <button type="button" class="sw" data-color="${escapeHtml(name)}" style="--c:${swatchColor(product, name)}" aria-label="${escapeHtml(name)}" title="${escapeHtml(name)}"></button>
-    `).join('');
-
-    // Foto produk: foto utama + thumbnail (thumbnail diisi di bindProduct supaya ikut berganti saat warna dipilih)
-    const photos = product.photos || [];
-    const gallery = `
-      <div class="pd-gal">
-        <div class="pd-img">${photos[0]
-          ? `<img id="pimg" src="${escapeHtml(photos[0].url)}" alt="${escapeHtml(product.name)}">`
-          : noImageHtml()}</div>
-        <div class="pd-thumbs" id="pthumbs"></div>
-      </div>`;
-
-    return `
-      <button type="button" class="pd-back" id="pback"><span aria-hidden="true">‹</span> Kembali</button>
-      <div class="pd" id="pd" data-id="${product.id}">
-        ${gallery}
-        <div class="pd-info">
-          <div class="pd-cat">${categoryLabel(product.category)}</div>
-          <h1>${escapeHtml(product.name)}</h1>
-          <div class="price lg">${formatRupiah(product.price)}</div>
-          <p class="pd-desc">${escapeHtml(product.description)}</p>
-          <p class="pd-mat">Bahan: ${escapeHtml(product.material)}</p>
-
-          <div class="pd-lbl">Tipe</div>
-          <div class="pd-sw">${swatches}</div>
-          <div class="pd-cn" id="pcn"></div>
-
-          ${hasSizes ? `<div class="pd-lbl">${variantAxisLabel(product.category)}</div><div class="pd-sizes" id="psz"></div>` : ''}
-
-          <div class="pd-qty">
-            <div class="qty">
-              <button type="button" id="qm" aria-label="Kurangi">−</button>
-              <span id="qn">1</span>
-              <button type="button" id="qp" aria-label="Tambah">+</button>
-            </div>
-            <span class="pd-stock" id="pst"></span>
-          </div>
-
-          <button type="button" class="btn pri cta" id="add">TAMBAH KE PESANAN</button>
-        </div>
-      </div>`;
-  },
-
-  /* ---- Keranjang ---- */
-  keranjang() {
-    const header = pageHeader('Pesanan', 'Keranjang');
-
-    if (!cart.length) {
-      return header + `
-        <p class="sub center">Keranjang masih kosong.</p>
-        <div class="acts"><a class="btn pri" href="#/koleksi">Lihat koleksi</a></div>`;
-    }
-
-    const rows = cart.map((item, index) => {
-      const { product, variant } = API.findVariant(item.variantId);
-      return `
-        <div class="sum">
-          <span>${escapeHtml(product.name)} <small>${variantLabel(variant.color, variant.size)} × ${item.qty}</small></span>
-          <span>${formatRupiah(product.price * item.qty)} <button class="btn sm" data-del="${index}">×</button></span>
-        </div>`;
-    }).join('');
-
-    return header + `
-      <div class="box">
-        ${rows}
-        <div class="sum t"><span>Subtotal</span><span>${formatRupiah(cartTotal())}</span></div>
-      </div>
-      <div class="acts"><a class="btn pri" href="#/checkout">Checkout</a></div>`;
-  },
-
-  /* ---- Checkout ---- */
-  checkout() {
-    if (!cart.length) return views.keranjang();
-    appliedVoucher = null;
-
-    const summaryRows = cart.map((item) => {
-      const { product, variant } = API.findVariant(item.variantId);
-      return `
-        <div class="ck-item">
-          <div class="ck-row"><span>${escapeHtml(product.name)}</span><span>${formatRupiahDot(product.price * item.qty)}</span></div>
-          <div class="ck-var">${variantLabel(variant.color, variant.size)} x ${item.qty}</div>
-        </div>`;
-    }).join('');
-
-    return `
-      <div class="ck">
-        <form id="co" class="ck-form" novalidate>
-          <h1>Checkout</h1>
-          <p class="sub">Tanpa akun. Cukup isi data berikut.</p>
-
-          <label class="ck-fl"><span>Nama</span><input name="name" autocomplete="name"></label>
-          <label class="ck-fl"><span>No. WhatsApp</span><input name="phone" inputmode="tel" autocomplete="tel"></label>
-
-          <div class="ck-lbl">Pengambilan</div>
-          <div class="ck-opts">
-            <label class="opt"><input type="radio" name="delivery" value="kirim" checked><span>Dikirim</span></label>
-            <label class="opt"><input type="radio" name="delivery" value="pickup"><span>Ambil di toko</span></label>
-          </div>
-
-          <div id="ad">
-            <div class="ck-fl">
-              <span>Kecamatan / kelurahan tujuan</span>
-              <div class="ck-search" id="shbox">
-                <input id="shs" placeholder="Ketik min. 3 huruf, mis. kalipuro" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="shsug">
-                <div class="shsug" id="shsug" role="listbox"></div>
-              </div>
-              <div class="ck-picked" id="shpick" hidden>
-                <div><b id="shpl"></b><small id="shpz"></small></div>
-                <button type="button" class="ck-vrm" id="shchg">Ubah</button>
-              </div>
-            </div>
-
-            <label class="ck-fl"><span>Detail alamat</span><textarea name="address" autocomplete="street-address" placeholder="Nama jalan, nomor rumah, RT/RW, patokan"></textarea></label>
-
-            <div class="ck-two" id="shmanual" hidden>
-              <label class="ck-fl"><span>Kota</span><input name="city" autocomplete="address-level2"></label>
-              <label class="ck-fl"><span>Kode pos</span><input name="postal" inputmode="numeric" maxlength="5" autocomplete="postal-code"></label>
-            </div>
-
-            <div id="shres"></div>
-          </div>
-
-          <div class="err" id="er"></div>
-          <button class="btn pri ck-go">Buat pesanan</button>
-        </form>
-
-        <aside class="ck-card">
-          <h2>Ringkasan</h2>
-          ${summaryRows}
-          <div class="ck-line"></div>
-          <div class="ck-sub"><span>Subtotal</span><span>${formatRupiahDot(cartTotal())}</span></div>
-          <div id="cktot"></div>
-          <div class="ck-vc">
-            <button type="button" class="ck-vbtn" id="vcopen"><span id="vclabel">Pilih voucher</span><span aria-hidden="true">›</span></button>
-            <div class="ck-vmsg" id="vcmsg"></div>
-          </div>
-          <p class="ck-pay">Pembayaran manual lewat transfer. Rekening tampil setelah pesanan dibuat.</p>
-        </aside>
-      </div>`;
-  },
-
-  /* ---- Pesanan berhasil dibuat ---- */
-  dibuat(params) {
-    const code = params[0] || '';
-    const order = API.getOrder(code);
-    const shipping = !order || order.delivery === 'kirim';
-    const autoShipped = order && order.delivery === 'kirim' && order.status === 'menunggu_bayar';
-    const message = autoShipped
-      ? 'Ongkir sudah dihitung otomatis dan masuk ke total pesanan.<br>Silakan lakukan pembayaran transfer.'
-      : shipping
-        ? 'Admin akan menghubungi Anda untuk menetapkan ongkir.<br>Setelah itu, lakukan pembayaran transfer.'
-        : 'Admin akan menghubungi Anda untuk konfirmasi pengambilan.<br>Setelah itu, lakukan pembayaran transfer.';
-
-    return `
-      <div class="done-wrap">
-        <div class="done">
-          <div class="done-t">Pesanan dibuat</div>
-          <div class="done-code">${escapeHtml(code)}</div>
-          <p class="done-msg">${message}</p>
-          <p class="sub done-sub">Hubungi admin untuk rekening transfer.</p>
-          <a class="btn pri done-go" href="#/struk/${encodeURIComponent(code)}">Cek status pesanan</a>
-        </div>
-      </div>`;
-  },
-
-  /* ---- Cek status pesanan ---- */
-  pesanan() {
-    return pageHeader('Pesanan', 'Cek pesanan', 'Masukkan nomor pesanan dan nomor telepon saat checkout.') + `
-      <form id="tf" class="box form-narrow">
-        <div class="fl">Nomor pesanan<input name="code" placeholder="WEB-101226-001"></div>
-        <div class="fl">Nomor telepon<input name="tel"></div>
-        <div class="err" id="er"></div>
-        <button class="btn pri">CEK STATUS</button>
-      </form>`;
-  },
-
-  /* ---- Struk pesanan ---- */
-  struk(params) {
-    const order = API.getOrder(params[0]);
-    if (!order) return '<p>Struk tidak ditemukan.</p>';
-
-    const date = new Date(order.createdAt).toLocaleString('id-ID');
-    const isPickup = order.delivery !== 'kirim';
-    const steps = orderSteps(order);
-    const currentStep = steps.indexOf(order.status);
-    // Ongkir baru "belum ditetapkan" selama status masih menunggu_ongkir (ongkir Rp 0 / gratis tetap dianggap sudah ditetapkan)
-    const shippingPending = order.delivery === 'kirim' && order.status === 'menunggu_ongkir';
-
-    const itemRows = order.items.map((item) => `
-      <div class="sum">
-        <span>${escapeHtml(item.productName)}<br><small>${variantLabel(item.color, item.size)} · ${item.qty} × ${formatRupiah(item.unitPrice)}</small></span>
-        <span>${formatRupiah(item.qty * item.unitPrice)}</span>
-      </div>`).join('');
-
-    const timeline = steps.map((step, index) => `
-      <li class="${index <= currentStep ? 'on' : ''}">${stepLabel(step)}</li>
-    `).join('');
-
-    const receiveNote = isPickup
-      ? `Ambil di: ${STORE_ADDRESS}. Kami akan menghubungi lewat WhatsApp saat pesanan siap diambil.`
-      : 'Diantar ke: ' + [order.address, order.city].filter(Boolean).join(', ');
-
-    const chatButtons = WA_CONTACTS.map((contact) => `
-      <a class="btn" target="_blank" href="${whatsappLink(contact.number, 'Halo, saya ingin konfirmasi pesanan ' + order.code)}">Chat ${contact.name}</a>
-    `).join('');
-
-    return pageHeader('Pesanan ' + escapeHtml(order.code), STATUS_LABELS[order.status] || order.status) + `
-      <div class="rc">
-        <span class="logo">SAEVÉ</span>
-        <p class="sub small">${BRAND_TAGLINE}</p>
-        <hr>
-        <div class="sum"><span>No.</span><b>${escapeHtml(order.code)}</b></div>
-        <div class="sum"><span>Tanggal</span><span>${date}</span></div>
-        <div class="sum"><span>Pemesan</span><span>${escapeHtml(order.name)}</span></div>
-        <div class="sum"><span>Penerimaan</span><b>${isPickup ? 'Ambil di toko' : 'Diantar'}</b></div>
-        <p class="rc-note">${escapeHtml(receiveNote)}</p>
-        <hr>
-        ${itemRows}
-        <hr>
-        <div class="sum"><span>Subtotal</span><span>${formatRupiah(order.subtotal)}</span></div>
-        ${order.discount ? `<div class="sum"><span>Diskon${order.voucherCode ? ' (' + escapeHtml(order.voucherCode) + ')' : ''}</span><span>−${formatRupiah(order.discount)}</span></div>` : ''}
-        ${isPickup ? '' : `<div class="sum"><span>Ongkir${order.shippingService ? ' <small>(' + escapeHtml(String(order.shippingCourier).toUpperCase()) + ' ' + escapeHtml(order.shippingService) + ')</small>' : ''}</span><span>${shippingPending ? 'Ditetapkan admin' : formatRupiah(order.shippingFee)}</span></div>`}
-        <div class="sum t"><span>TOTAL</span><span>${shippingPending ? 'Subtotal + ongkir' : formatRupiah(order.total)}</span></div>
-        <hr>
-        <ul class="tl">${timeline}</ul>
-        <hr>
-        <p class="sub small">Terima kasih telah memilih SAEVÉ. ${CARE_NOTE}</p>
-      </div>
-
-      <div class="acts">
-        <button class="btn pri" data-print>Cetak struk</button>
-        <button class="btn" data-refresh="${escapeHtml(order.code)}">Perbarui status</button>
-        ${chatButtons}
-      </div>`;
-  },
-};
-
-
-/* ===== Router ===== */
-
-async function route() {
-  closeCart();
-  const [, name = 'home', ...params] = (location.hash || '#/').slice(1).split('/');
-
-  try {
-    await API.load();
-  } catch (error) {
-    app.innerHTML = '<p class="sub center">Gagal memuat produk. Pastikan server Laravel berjalan dan migrasi sudah dijalankan.</p>';
-    return;
-  }
-
-  // Buang item keranjang yang variannya sudah tidak ada
-  cart = cart.filter((item) => API.findVariant(item.variantId));
-  saveCart();
-
-  const view = views[name || 'home'] || views.home;
-  app.innerHTML = view(params);
-  scrollTo(0, 0);
-  bind();
-
-  // Lanjutkan scroll ke Gallery/Kontak kalau datang dari menu navbar
-  if (pendingScroll) {
-    const target = document.getElementById(pendingScroll);
-    pendingScroll = null;
-    if (target) target.scrollIntoView({ behavior: 'smooth' });
-  }
-}
-
-
-/* ===== Event handler (dipasang setiap halaman selesai dirender) ===== */
-
-function bind() {
-  if ($('#pdf')) initPdf();
-  initGallery();
-  bindProduct();
-  bindCartDelete();
-  bindCheckoutForm();
-  bindTrackForm();
-  bindPrint();
-  bindRefresh();
-}
-
-function bindProduct() {
-  const root = $('#pd');
-  if (!root) return;
-
-  // Tombol kembali: ke halaman sebelumnya (koleksi dengan filternya), atau ke beranda kalau tidak ada
-  $('#pback').onclick = () => {
-    if (history.length > 1) history.back();
-    else location.hash = '#/';
-  };
-
-  const product = API.getProduct(root.dataset.id);
-  const variants = product.variants;
-  let color = (variants.find((variant) => variant.stock > 0) || variants[0]).color;
-  let size = null;
-  let qty = 1;
-
-  const optionsOf = (name) => variants.filter((variant) => variant.color === name);
-  const current = () => optionsOf(color).find((variant) => (variant.size || null) === (size || null));
-
-  /* Foto ikut tipe. Foto utama = foto tipe terpilih (kalau belum ada: foto umum; kalau tidak ada juga: tampilan "Foto belum tersedia").
-   * Strip di bawahnya = satu foto per tipe yang punya foto; klik foto = pilih tipe itu.
-   * Foto tambahan (foto ke-2 dst. milik tipe ini, dan foto umum) ikut tampil, tapi hanya mengganti foto utama. */
-  const allPhotos = product.photos || [];
-  const colorNames = [...new Set(variants.map((variant) => variant.color))];
-  const sameColor = (photo, name) => String(photo.color || '').trim().toLowerCase() === String(name).trim().toLowerCase();
-
-  function showPhotos() {
-    const own = allPhotos.filter((photo) => sameColor(photo, color));
-    const shared = allPhotos.filter((photo) => !String(photo.color || '').trim());
-    const main = own[0] || shared[0] || null;
-
-    $('.pd-img').innerHTML = main
-      ? `<img id="pimg" src="${escapeHtml(main.url)}" alt="${escapeHtml(product.name)}">`
-      : noImageHtml();
-
-    const typeThumbs = colorNames
-      .map((name) => ({ name, photo: allPhotos.find((photo) => sameColor(photo, name)) }))
-      .filter((item) => item.photo);
-    const extras = [...own.slice(1), ...shared];
-
-    const thumbs = $('#pthumbs');
-    thumbs.innerHTML = typeThumbs.length + extras.length > 1
-      ? typeThumbs.map((item) => `
-          <button type="button" class="pd-th ${sameColor(item.photo, color) ? 'on' : ''}" data-color="${escapeHtml(item.name)}" aria-label="${escapeHtml(item.name)}" title="${escapeHtml(item.name)}"><img src="${escapeHtml(item.photo.url)}" alt=""></button>`).join('')
-        + extras.map((photo, index) => `
-          <button type="button" class="pd-th" data-src="${escapeHtml(photo.url)}" aria-label="Foto tambahan ${index + 1}"><img src="${escapeHtml(photo.url)}" alt=""></button>`).join('')
-      : '';
-
-    thumbs.onclick = (event) => {
-      const button = event.target.closest('.pd-th');
-      if (!button) return;
-      if (button.dataset.color !== undefined) {
-        color = button.dataset.color;
-        qty = 1;
-        refresh();
-        showPhotos();
-        return;
-      }
-      $('#pimg').src = button.dataset.src;
-      $$('.pd-th').forEach((b) => b.classList.toggle('on', b === button));
+let VOUCHERS = [], DESTINATIONS = [], PRODUCTS = [];
+    const state = {
+      theme: 'light',
+      view: 'home',
+      heroSlide: 0,
+      heroTouchStartX: 0,
+      selectedCategory: 'Semua',
+      searchQuery: '',
+      homeScrollY: 0,
+      cart: [],
+      detail: {
+        productId: 'glimpse-bloom',
+        variantIdx: 0,
+        optionIdx: 0,
+        angleIdx: 0,
+        qty: 1
+      },
+      checkout: {
+        name: '',
+        whatsapp: '',
+        deliveryMethod: 'kirim',
+        destinationSearch: '',
+        selectedDestination: DESTINATIONS[0],
+        selectedCourierId: 'anteraja-dok',
+        addressDetail: '',
+        orderNote: '',
+        voucherCode: '',
+        denimConfirmed: false
+      },
+      activeOrderCode: '',
+      quickTrackInput: '',
+      trackingSearchCode: '',
+      trackingSearchWa: '6281234567890',
+      orders: []
     };
-  }
 
-  function refresh() {
-    // Pilih ukuran yang valid untuk warna ini
-    const options = optionsOf(color);
-    if (options.some((variant) => variant.size)) {
-      const keep = options.find((variant) => variant.size === size && variant.stock > 0);
-      size = (keep || options.find((variant) => variant.stock > 0) || options[0]).size;
-    } else {
-      size = null;
+    function formatRupiah(amount) {
+      return 'Rp ' + Math.round(amount).toLocaleString('id-ID');
     }
 
-    $$('.sw').forEach((button) => {
-      button.classList.toggle('on', button.dataset.color === color);
-      button.classList.toggle('out', optionsOf(button.dataset.color).every((variant) => variant.stock === 0));
-    });
-    $('#pcn').textContent = color;
-
-    const sizeBox = $('#psz');
-    if (sizeBox) {
-      sizeBox.innerHTML = options.map((variant) => `
-        <button type="button" class="chip ${variant.size === size ? 'on' : ''}" data-size="${escapeHtml(variant.size)}" ${variant.stock ? '' : 'disabled'}>${escapeHtml(variant.size)}</button>
-      `).join('');
-    }
-
-    const stock = current() ? current().stock : 0;
-    qty = Math.min(Math.max(1, qty), Math.max(1, stock));
-    $('#qn').textContent = qty;
-    $('#pst').textContent = stock ? 'Tersedia ' + stock : 'Habis';
-    $('#add').disabled = !stock;
-  }
-
-  $$('.sw').forEach((button) => {
-    button.onclick = () => {
-      color = button.dataset.color;
-      qty = 1;
-      refresh();
-      showPhotos();
-    };
-  });
-
-  const sizeBox = $('#psz');
-  if (sizeBox) {
-    sizeBox.onclick = (event) => {
-      const chip = event.target.closest('.chip');
-      if (!chip || chip.disabled) return;
-      size = chip.dataset.size;
-      qty = 1;
-      refresh();
-    };
-  }
-
-  $('#qm').onclick = () => {
-    qty = Math.max(1, qty - 1);
-    refresh();
-  };
-  $('#qp').onclick = () => {
-    const stock = current() ? current().stock : 0;
-    if (qty >= stock) return showToast('Stok tidak cukup');
-    qty += 1;
-    refresh();
-  };
-
-  $('#add').onclick = () => {
-    const variant = current();
-    if (!variant) return showToast('Varian tidak tersedia');
-
-    const variantId = String(variant.id);
-    const existing = cart.find((item) => String(item.variantId) === variantId);
-    const newQty = (existing ? existing.qty : 0) + qty;
-    if (newQty > variant.stock) return showToast('Stok tidak cukup');
-
-    if (existing) existing.qty = newQty;
-    else cart.push({ variantId, qty });
-
-    saveCart();
-    openCart();
-  };
-
-  refresh();
-  showPhotos();
-}
-
-function bindCartDelete() {
-  $$('[data-del]').forEach((button) => {
-    button.onclick = () => {
-      cart.splice(+button.dataset.del, 1);
-      saveCart();
-      route();
-    };
-  });
-}
-
-function bindCheckoutForm() {
-  const form = $('#co');
-  if (!form) return;
-
-  // Alamat hanya perlu diisi kalau pesanan dikirim
-  const addressBox = $('#ad');
-  form.addEventListener('change', () => {
-    addressBox.style.display = form.elements.delivery.value === 'kirim' ? '' : 'none';
-  });
-
-  bindShipping(form);
-
-  // Voucher: pelanggan memilih dari daftar voucher yang tersedia (tanpa mengetik kode)
-  const voucherButton = $('#vcopen');
-  const voucherLabel = $('#vclabel');
-  const voucherMsg = $('#vcmsg');
-
-  const showVoucher = () => {
-    renderTotals();
-
-    if (!appliedVoucher) {
-      voucherLabel.textContent = 'Pilih voucher';
-      voucherButton.classList.remove('on');
-      voucherMsg.innerHTML = '';
-      return;
-    }
-
-    voucherLabel.textContent = `${appliedVoucher.code} · hemat ${formatRupiah(appliedVoucher.discount)}`;
-    voucherButton.classList.add('on');
-    voucherMsg.innerHTML = '<button type="button" class="ck-vrm" id="vcrm">Lepas voucher</button>';
-    $('#vcrm').onclick = () => {
-      appliedVoucher = null;
-      showVoucher();
-    };
-  };
-
-  /* Dipanggil saat pelanggan menekan "Pakai" di daftar voucher; potongan dihitung ulang oleh server. */
-  const useVoucher = async (code) => {
-    const response = await fetch('/api/vouchers/check', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ code, lines: cart.map((item) => ({ variantId: item.variantId, qty: item.qty })) }),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.message || 'Voucher tidak bisa dipakai.');
-
-    appliedVoucher = body;
-    showVoucher();
-  };
-
-  voucherButton.onclick = () => openVoucherSheet(useVoucher, appliedVoucher ? appliedVoucher.code : null);
-
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    const data = Object.fromEntries(new FormData(form));
-    data.voucher = appliedVoucher ? appliedVoucher.code : '';
-    const errorBox = $('#er');
-    const phone = data.phone.replace(/\D/g, '');
-
-    if (data.name.trim().length < 3) {
-      return (errorBox.textContent = 'Masukkan nama.');
-    }
-    if (!/^08\d{8,12}$/.test(phone)) {
-      return (errorBox.textContent = 'Gunakan nomor yang diawali 08.');
-    }
-    if (data.delivery === 'kirim') {
-      if (!shippingFailed && !shippingDestination) {
-        return (errorBox.textContent = 'Pilih kecamatan / kelurahan tujuan dari daftar.');
+    function normalizeWhatsapp(raw) {
+      let digits = (raw || '').replace(/\D/g, '');
+      if (digits.startsWith('0')) {
+        digits = '62' + digits.slice(1);
+      } else if (digits.startsWith('8')) {
+        digits = '62' + digits;
       }
-      if (data.address.trim().length < 8) {
-        return (errorBox.textContent = 'Isi detail alamat (nama jalan, nomor rumah, RT/RW).');
+      return digits;
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      container.innerHTML = `<div class="toast-msg">${message}</div>`;
+      clearTimeout(container._timer);
+      container._timer = setTimeout(() => {
+        container.innerHTML = '';
+      }, 2600);
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', state.theme);
+      localStorage.setItem('saeve-theme', state.theme);
+      const sunIcon = document.getElementById('icon-sun');
+      const moonIcon = document.getElementById('icon-moon');
+      if (sunIcon && moonIcon) {
+        if (state.theme === 'dark') {
+          sunIcon.classList.remove('hidden');
+          moonIcon.classList.add('hidden');
+        } else {
+          sunIcon.classList.add('hidden');
+          moonIcon.classList.remove('hidden');
+        }
       }
-      if (data.city.trim().length < 3 || !/^\d{5}$/.test(data.postal)) {
-        return (errorBox.textContent = 'Lengkapi kota dan kode pos 5 angka.');
-      }
-      // Pembeli wajib memilih layanan kurir, kecuali RajaOngkir sedang tidak bisa dihubungi
-      if (!shippingChoice && !shippingFailed) {
-        return (errorBox.textContent = 'Pilih layanan pengiriman.');
+      showToast(state.theme === 'dark' ? 'Mode Gelap aktif' : 'Mode Terang aktif');
+    }
+
+    function toggleTopSearch() {
+      const bar = document.getElementById('top-search-bar');
+      bar.classList.toggle('hidden');
+      if (!bar.classList.contains('hidden')) {
+        document.getElementById('global-search-input').focus();
       }
     }
 
-    // Kirim pilihan ongkir (kalau ada). Harganya dihitung ulang oleh server.
-    if (data.delivery === 'kirim' && shippingChoice) {
-      data.shipping_destination_id = shippingChoice.destinationId;
-      data.shipping_courier = shippingChoice.courier;
-      data.shipping_service = shippingChoice.service;
+    function handleSearchInput(val) {
+      state.searchQuery = val;
+      if (state.view !== 'home') {
+        navigateTo('home');
+      } else {
+        renderApp();
+      }
     }
 
-    try {
-      const order = await API.createOrder(data, cart);
-      appliedVoucher = null;
-      shippingChoice = null;
-      shippingDestination = null;
-      cart = [];
-      saveCart();
-      location.hash = '#/dibuat/' + order.code;
-    } catch (error) {
-      errorBox.textContent = error.message;
+    function clearSearch() {
+      state.searchQuery = '';
+      const input = document.getElementById('global-search-input');
+      if (input) input.value = '';
+      renderApp();
     }
-  };
-}
 
-/* Ubah label RajaOngkir menjadi nama wilayah rapi + kode pos.
- * "KLATAK, KALIPURO, BANYUWANGI, JAWA TIMUR, 68421" -> { area: "Klatak, Kalipuro, Banyuwangi, Jawa Timur", zip: "68421" } */
-function parseDestination(destination) {
-  const zip = String(destination.zip_code || '').trim();
-  const area = String(destination.label || '')
-    .replace(/,?\s*\d{5}\s*$/, '')
-    .toLowerCase()
-    .replace(/(^|[\s,.\-])([a-z])/g, (match, sep, char) => sep + char.toUpperCase());
-
-  // Kolom kota di database maksimal 100 karakter
-  return { area: area.length <= 100 ? area : String(destination.city_name || area).slice(0, 100), zip };
-}
-
-/*
- * Pilih wilayah tujuan + hitung ongkir.
- * Alurnya: cari kecamatan/kelurahan -> pilih dari daftar -> wilayah terkunci (tampil sebagai kartu, bisa "Ubah")
- * -> ongkir semua kurir muncul -> pembeli memilih layanan.
- * Kota & kode pos diisi otomatis dari wilayah yang dipilih (tidak diketik pembeli). Kolom manualnya hanya
- * muncul kalau RajaOngkir tidak bisa dihubungi, atau kode pos wilayah tidak tersedia.
- */
-function bindShipping(form) {
-  const search = $('#shs');
-  if (!search) return;
-
-  const box = $('#shbox');
-  const suggestions = $('#shsug');
-  const results = $('#shres');
-  const picked = $('#shpick');
-  const manual = $('#shmanual');
-
-  let timer = null;
-  let searchSeq = 0; // penanda pencarian terbaru, supaya hasil lama tidak menimpa yang baru
-  let costSeq = 0;   // sama, untuk perhitungan ongkir
-  let items = [];    // hasil pencarian yang sedang tampil
-  let active = -1;   // baris yang disorot lewat keyboard
-
-  shippingDestination = null;
-  shippingChoice = null;
-  shippingFailed = false;
-
-  const setArea = (area, zip) => {
-    form.elements.city.value = area;
-    form.elements.postal.value = zip;
-  };
-
-  const closeList = () => {
-    suggestions.innerHTML = '';
-    items = [];
-    active = -1;
-    search.setAttribute('aria-expanded', 'false');
-  };
-
-  async function loadCosts() {
-    const mine = ++costSeq;
-    shippingChoice = null;
-    renderTotals();
-    results.innerHTML = '<p class="ck-note">Menghitung ongkir…</p>';
-
-    try {
-      const list = await API.shippingCost(shippingDestination.id, cartWeight(), SHIPPING_COURIERS);
-      if (mine !== costSeq) return;
-
-      shippingFailed = false;
-      // Layanan trucking (JTR) disembunyikan karena untuk barang berat
-      const services = list
-        .filter((s) => !String(s.service).toUpperCase().startsWith('JTR'))
-        .sort((a, b) => a.cost - b.cost);
-
-      if (!services.length) {
-        results.innerHTML = '<p class="ck-note">Belum ada layanan pengiriman yang tersedia ke tujuan ini.</p>';
-        return;
+    function navigateTo(view, productId = null) {
+      if (state.view === 'home' && view !== 'home') {
+        state.homeScrollY = window.scrollY;
       }
 
-      results.innerHTML = services.map((s, i) => `
-        <button type="button" class="shopt" data-i="${i}">
-          <span><b>${escapeHtml(s.code.toUpperCase())} ${escapeHtml(s.service)}</b><small>${escapeHtml(s.description)} · ${escapeHtml(s.etd)}</small></span>
-          <span>${formatRupiah(s.cost)}</span>
-        </button>`).join('');
-
-      results.onclick = (event) => {
-        const button = event.target.closest('.shopt');
-        if (!button) return;
-        const s = services[+button.dataset.i];
-        shippingChoice = {
-          destinationId: shippingDestination.id,
-          label: `${s.code.toUpperCase()} ${s.service}`,
-          courier: s.code,
-          service: s.service,
-          cost: s.cost,
-          etd: s.etd,
-        };
-        $$('.shopt').forEach((b) => b.classList.toggle('on', b === button));
-        renderTotals();
-      };
-    } catch (error) {
-      if (mine !== costSeq) return;
-      shippingFailed = true;
-      results.innerHTML = '<p class="ck-note">Ongkir belum bisa dihitung otomatis. Kamu tetap bisa membuat pesanan, admin akan menetapkan ongkirnya.</p>';
-    }
-  }
-
-  /* Pembeli memilih satu wilayah dari daftar */
-  function choose(destination) {
-    const { area, zip } = parseDestination(destination);
-    const zipOk = /^\d{5}$/.test(zip);
-
-    clearTimeout(timer);
-    searchSeq++;
-    closeList();
-
-    shippingDestination = destination;
-    shippingFailed = false;
-
-    $('#shpl').textContent = area;
-    $('#shpz').textContent = zipOk ? 'Kode pos ' + zip : '';
-    picked.hidden = false;
-    box.hidden = true;
-
-    setArea(area, zipOk ? zip : '');
-    manual.hidden = zipOk; // kode pos tidak tersedia dari RajaOngkir: pembeli mengisinya sendiri
-
-    loadCosts();
-  }
-
-  /* "Ubah": kembali ke pencarian */
-  $('#shchg').onclick = () => {
-    costSeq++;
-    shippingDestination = null;
-    shippingChoice = null;
-    shippingFailed = false;
-    setArea('', '');
-    results.innerHTML = '';
-    manual.hidden = true;
-    picked.hidden = true;
-    box.hidden = false;
-    renderTotals();
-    search.value = '';
-    search.focus();
-  };
-
-  search.addEventListener('input', () => {
-    clearTimeout(timer);
-    closeList();
-
-    const q = search.value.trim();
-    if (q.length < 3) return;
-
-    const mine = ++searchSeq;
-    suggestions.innerHTML = '<p class="shmsg">Mencari…</p>';
-
-    timer = setTimeout(async () => {
-      try {
-        const list = await API.searchDestination(q);
-        if (mine !== searchSeq) return;
-
-        shippingFailed = false;
-        manual.hidden = true;
-        items = list;
-        active = -1;
-        search.setAttribute('aria-expanded', list.length ? 'true' : 'false');
-        suggestions.innerHTML = list.length
-          ? list.map((d, i) => `<button type="button" class="shsg" role="option" data-i="${i}">${escapeHtml(parseDestination(d).area)}<small>${escapeHtml(String(d.zip_code || ''))}</small></button>`).join('')
-          : '<p class="shmsg">Lokasi tidak ditemukan. Coba nama kecamatan atau kelurahan lain.</p>';
-      } catch (error) {
-        if (mine !== searchSeq) return;
-
-        // RajaOngkir tidak bisa dihubungi: pembeli mengetik kota & kode pos, admin menetapkan ongkir
-        shippingFailed = true;
-        manual.hidden = false;
-        items = [];
-        suggestions.innerHTML = '<p class="shmsg">Pencarian lokasi sedang bermasalah. Isi kota dan kode pos di bawah, admin akan menetapkan ongkirnya.</p>';
+      state.view = view;
+      if (productId) {
+        state.detail.productId = productId;
+        state.detail.variantIdx = 0;
+        state.detail.optionIdx = 0;
+        state.detail.angleIdx = 0;
+        state.detail.qty = 1;
       }
-    }, 400);
-  });
 
-  search.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault(); // Enter di kolom cari tidak boleh men-submit form
-      if (active >= 0 && items[active]) choose(items[active]);
-      else if (items.length === 1) choose(items[0]);
-      return;
+      updateNavHighlight();
+      renderApp();
+
+      if (view === 'home') {
+        window.scrollTo({ top: state.homeScrollY || 0, behavior: 'instant' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
 
-    if (event.key === 'Escape') {
-      closeList();
-      return;
+    function scrollToCatalog() {
+      if (state.view !== 'home') {
+        navigateTo('home');
+      }
+      setTimeout(() => {
+        const el = document.getElementById('catalog-section');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 40);
     }
 
-    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && items.length) {
-      event.preventDefault();
-      active = (active + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-      suggestions.querySelectorAll('.shsg').forEach((button, i) => {
-        button.classList.toggle('on', i === active);
-        if (i === active) button.scrollIntoView({ block: 'nearest' });
+    function focusCartOrCheckout() {
+      if (state.view !== 'home') {
+        navigateTo('home');
+      }
+      setTimeout(() => {
+        const el = document.getElementById('home-cart-panel');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('ring-2');
+          setTimeout(() => el.classList.remove('ring-2'), 1200);
+        }
+      }, 60);
+    }
+
+    function updateNavHighlight() {
+      const views = ['home', 'story', 'tracking'];
+      views.forEach(v => {
+        const btn = document.getElementById(`nav-${v}`);
+        const dot = document.getElementById(`dot-${v}`);
+        if (!btn || !dot) return;
+        const isActive = (state.view === v) || (v === 'home' && (state.view === 'detail' || state.view === 'checkout'));
+        btn.style.color = isActive ? 'var(--text-primary)' : 'var(--text-secondary)';
+        dot.style.opacity = isActive ? '1' : '0';
       });
     }
-  });
 
-  // Daftar ditutup saat kolom kehilangan fokus; mousedown dicegah supaya klik pada pilihan tetap terbaca
-  search.addEventListener('blur', closeList);
-  suggestions.addEventListener('mousedown', (event) => event.preventDefault());
-  suggestions.addEventListener('click', (event) => {
-    const button = event.target.closest('.shsg');
-    if (button && items[+button.dataset.i]) choose(items[+button.dataset.i]);
-  });
+    function getCartDetails() {
+      let subtotal = 0;
+      let totalQty = 0;
+      let hasUpcycledDenim = false;
 
-  form.addEventListener('change', renderTotals); // sembunyikan ongkir kalau pilih "Ambil di toko"
-}
+      const detailedItems = state.cart.map((item, idx) => {
+        const product = PRODUCTS.find(p => p.id === item.productId);
+        const variant = product.variants.find(v => v.id === item.variantId) || product.variants[0];
+        const option = variant.options.find(o => o.label === item.optionLabel) || variant.options[0];
+        const lineTotal = product.price * item.qty;
+        subtotal += lineTotal;
+        totalQty += item.qty;
+        if (product.upcycledDenim) hasUpcycledDenim = true;
+        return { idx, product, variant, option, qty: item.qty, lineTotal };
+      });
 
-function bindTrackForm() {
-  const form = $('#tf');
-  if (!form) return;
+      const voucher = VOUCHERS.find(v => v.code === state.checkout.voucherCode);
+      let discount = 0;
+      if (voucher && subtotal >= voucher.minSpend) {
+        discount = voucher.type === 'percent'
+          ? Math.round((subtotal * voucher.value) / 100)
+          : voucher.value;
+      }
 
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    const order = await API.lookupOrder(form.elements.code.value, form.elements.tel.value);
-    if (order) {
-      location.hash = '#/struk/' + order.code;
-    } else {
-      $('#er').textContent = 'Pesanan tidak ditemukan. Periksa nomor pesanan dan telepon.';
+      let shippingCost = 0;
+      let selectedCourier = null;
+      if (state.checkout.deliveryMethod === 'kirim' && state.checkout.selectedDestination) {
+        selectedCourier = state.checkout.selectedDestination.couriers.find(
+          c => c.id === state.checkout.selectedCourierId
+        ) || state.checkout.selectedDestination.couriers[0];
+        shippingCost = selectedCourier ? selectedCourier.cost : 0;
+      }
+
+      const grandTotal = Math.max(0, subtotal - discount) + shippingCost;
+      return { detailedItems, subtotal, totalQty, hasUpcycledDenim, discount, voucher, shippingCost, selectedCourier, grandTotal };
     }
+
+    function addToCart(productId, variantId, optionLabel, qty = 1) {
+      const product = PRODUCTS.find(p => p.id === productId);
+      const variant = product.variants.find(v => v.id === variantId) || product.variants[0];
+      const option = variant.options.find(o => o.label === optionLabel) || variant.options[0];
+      if (!option || option.stock <= 0) {
+        showToast('Maaf, varian ini sedang habis');
+        return;
+      }
+
+      const existing = state.cart.find(
+        c => c.productId === productId && c.variantId === variant.id && c.optionLabel === option.label
+      );
+      if (existing) {
+        const nextQty = Math.min(option.stock, existing.qty + qty);
+        existing.qty = nextQty;
+      } else {
+        state.cart.push({
+          productId,
+          variantId: variant.id,
+          optionLabel: option.label,
+          qty: Math.min(option.stock, qty)
+        });
+      }
+
+      updateNavBadge();
+      renderApp();
+      showToast(`${product.name} ditambahkan ke pesanan`);
+    }
+
+    function updateCartQty(idx, delta) {
+      const item = state.cart[idx];
+      if (!item) return;
+      const product = PRODUCTS.find(p => p.id === item.productId);
+      const variant = product.variants.find(v => v.id === item.variantId) || product.variants[0];
+      const option = variant.options.find(o => o.label === item.optionLabel) || variant.options[0];
+      const next = item.qty + delta;
+      if (next <= 0) {
+        state.cart.splice(idx, 1);
+      } else if (next <= option.stock) {
+        item.qty = next;
+      } else {
+        showToast(`Maksimal stok tersedia (${option.stock} pcs)`);
+      }
+      updateNavBadge();
+      renderApp();
+    }
+
+    function removeCartItem(idx) {
+      state.cart.splice(idx, 1);
+      updateNavBadge();
+      renderApp();
+    }
+
+    function renderProductArtwork(product, variant, angleIdx = 0, compact = false) {
+      const hex = variant ? variant.hex : '#B5A492';
+      const angleLabels = ['Flat Lay', 'Detail Jahitan & Manik', 'Styling Komposisi', 'Tampilan Pemakaian'];
+      const angleTag = angleLabels[angleIdx] || 'Flat Lay';
+
+      if (product.upcycledDenim) {
+        return `
+          <div class="relative w-full h-full flex items-center justify-center overflow-hidden" style="background: linear-gradient(145deg, ${hex}, #243342);">
+            <svg viewBox="0 0 240 240" class="w-4/5 h-4/5 drop-shadow-md transition-transform duration-300 group-hover:scale-105">
+              <defs>
+                <pattern id="sashiko-${product.id}-${angleIdx}" width="20" height="20" patternUnits="userSpaceOnUse">
+                  <path d="M10 2 L10 18 M2 10 L18 10" stroke="#FAF7F2" stroke-width="1.3" stroke-dasharray="3 2" opacity="0.65"/>
+                </pattern>
+              </defs>
+              <path d="M120 26 C120 12, 134 12, 134 26 L134 44 L120 44 Z" fill="none" stroke="#D8C3AE" stroke-width="3.5"/>
+              ${product.id === 'fish-pocket' ? `
+                <path d="M45 125 C65 78, 145 78, 175 125 C195 102, 205 102, 198 125 C205 148, 195 148, 175 125 C145 172, 65 172, 45 125 Z" fill="${hex}" stroke="#FAF7F2" stroke-width="2" stroke-dasharray="5 3"/>
+                <path d="M75 125 C95 95, 135 95, 155 125 C135 155, 95 155, 75 125 Z" fill="url(#sashiko-${product.id}-${angleIdx})"/>
+                <circle cx="72" cy="118" r="4.5" fill="#FAF7F2"/>
+              ` : `
+                <rect x="64" y="50" width="112" height="128" rx="26" fill="${hex}" stroke="#FAF7F2" stroke-width="2" stroke-dasharray="5 3"/>
+                <rect x="74" y="60" width="92" height="108" rx="20" fill="url(#sashiko-${product.id}-${angleIdx})"/>
+                <circle cx="164" cy="64" r="16" fill="#FAF7F2" opacity="0.92"/>
+                <circle cx="164" cy="64" r="7" fill="#B4534A" opacity="0.8"/>
+              `}
+            </svg>
+            ${!compact ? `
+              <span class="absolute bottom-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-xs" style="background-color: rgba(250,247,242,0.88); color: #2C2825;">
+                ${angleTag}
+              </span>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      if (product.category === 'Cincin') {
+        return `
+          <div class="relative w-full h-full flex items-center justify-center overflow-hidden" style="background: linear-gradient(145deg, var(--bg-main), var(--bg-card));">
+            <svg viewBox="0 0 240 240" class="w-4/5 h-4/5 transition-transform duration-300 group-hover:scale-105">
+              <ellipse cx="120" cy="134" rx="54" ry="44" fill="none" stroke="#C89E8A" stroke-width="4"/>
+              <ellipse cx="120" cy="128" rx="54" ry="44" fill="none" stroke="#E2B9A8" stroke-width="2.2" stroke-dasharray="14 4"/>
+              <polygon points="120,66 136,84 120,102 104,84" fill="${hex}" stroke="#FFFFFF" stroke-width="1.5"/>
+              <polygon points="120,72 131,84 120,96 109,84" fill="#FFFFFF" opacity="0.45"/>
+              ${angleIdx >= 2 ? `<circle cx="96" cy="96" r="6" fill="${hex}" opacity="0.85"/><circle cx="144" cy="96" r="6" fill="${hex}" opacity="0.85"/>` : ''}
+            </svg>
+            ${!compact ? `
+              <span class="absolute bottom-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-medium badge-oat">
+                ${angleTag}
+              </span>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="relative w-full h-full flex items-center justify-center overflow-hidden" style="background: linear-gradient(145deg, var(--bg-main), var(--bg-card));">
+          <svg viewBox="0 0 240 240" class="w-4/5 h-4/5 transition-transform duration-300 group-hover:scale-105">
+            <circle cx="120" cy="120" r="62" fill="none" stroke="#C89E8A" stroke-width="2.5" stroke-dasharray="4 3"/>
+            ${[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg, idx) => {
+              const rad = (deg * Math.PI) / 180;
+              const cx = 120 + 62 * Math.cos(rad);
+              const cy = 120 + 62 * Math.sin(rad);
+              const isSpacer = idx % 2 === 1;
+              return isSpacer
+                ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="#C89E8A"/>`
+                : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="8.5" fill="${hex}" stroke="#FFFFFF" stroke-width="1.2"/>`;
+            }).join('')}
+          </svg>
+          ${!compact ? `
+            <span class="absolute bottom-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-medium badge-oat">
+              ${angleTag}
+            </span>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    let heroAutoTimer = null;
+
+    function startHeroAutoSlide() {
+      clearInterval(heroAutoTimer);
+      heroAutoTimer = setInterval(() => {
+        if (state.view === 'home') {
+          state.heroSlide = (state.heroSlide + 1) % Math.max(heroCount(), 1);
+          renderApp();
+        }
+      }, 5200);
+    }
+
+    function setHeroSlide(index) {
+      state.heroSlide = ((index % Math.max(heroCount(), 1)) + Math.max(heroCount(), 1)) % Math.max(heroCount(), 1);
+      renderApp();
+      startHeroAutoSlide();
+    }
+
+    function changeHeroSlide(delta) {
+      setHeroSlide(state.heroSlide + delta);
+    }
+
+    function handleHeroTouchStart(e) {
+      if (e.touches && e.touches.length > 0) {
+        state.heroTouchStartX = e.touches[0].clientX;
+      }
+    }
+
+    function handleHeroTouchEnd(e) {
+      if (!e.changedTouches || e.changedTouches.length === 0) return;
+      const diff = e.changedTouches[0].clientX - state.heroTouchStartX;
+      if (Math.abs(diff) > 36) {
+        changeHeroSlide(diff < 0 ? 1 : -1);
+      }
+    }
+
+    function renderHeroShowcaseSlide() {
+      const bracelet = heroPick(0);
+      const bloom = heroPick(1);
+      const fish = heroPick(2);
+
+      if (state.heroSlide === 0) {
+        return `
+          <div
+            ontouchstart="handleHeroTouchStart(event)"
+            ontouchend="handleHeroTouchEnd(event)"
+            class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:h-[232px] select-none"
+          >
+            <div onclick="navigateTo('detail', '${bracelet.id}')" class="group card-hover cursor-pointer rounded-2xl p-3 border h-full flex flex-col justify-between" style="background-color: var(--bg-card); border-color: var(--border-line);">
+              <div class="h-[146px] w-full rounded-xl overflow-hidden shrink-0">
+                ${renderProductArtwork(bracelet, bracelet.variants[0], 0, true)}
+              </div>
+              <div class="pt-2">
+                <div class="text-[10px] uppercase tracking-wider truncate" style="color: var(--text-secondary);">Beaded &amp; Pearl Series</div>
+                <div class="font-brand text-lg font-semibold leading-snug truncate group-hover:underline">${bracelet.name}</div>
+              </div>
+            </div>
+
+            <div onclick="navigateTo('detail', '${bloom.id}')" class="group card-hover cursor-pointer rounded-2xl p-3 border h-full flex flex-col justify-between" style="background-color: #2E3D4F; border-color: #2E3D4F; color: #FAF7F2;">
+              <div class="h-[146px] w-full rounded-xl overflow-hidden shrink-0">
+                ${renderProductArtwork(bloom, bloom.variants[0], 1, true)}
+              </div>
+              <div class="pt-2">
+                <div class="text-[10px] uppercase tracking-wider opacity-80 truncate">Upcycled Sashiko Denim</div>
+                <div class="font-brand text-lg font-semibold leading-snug truncate group-hover:underline">${bloom.name}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (state.heroSlide === 1) {
+        return `
+          <div
+            ontouchstart="handleHeroTouchStart(event)"
+            ontouchend="handleHeroTouchEnd(event)"
+            onclick="navigateTo('detail', '${fish.id}')"
+            class="group card-hover cursor-pointer rounded-2xl p-4 border sm:h-[232px] grid grid-cols-12 gap-4 items-center select-none"
+            style="background-color: var(--bg-card); border-color: var(--border-line);"
+          >
+            <div class="col-span-5 h-[170px] sm:h-[196px] rounded-xl overflow-hidden">
+              ${renderProductArtwork(fish, fish.variants[0], 1, true)}
+            </div>
+            <div class="col-span-7 flex flex-col justify-between h-full py-0.5 space-y-2">
+              <div class="space-y-1.5">
+                <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-medium badge-oat">Sorotan</span>
+                <h3 class="font-brand text-2xl font-semibold leading-tight line-clamp-1 group-hover:underline">${fish.name}</h3>
+                <p class="text-xs leading-relaxed line-clamp-3" style="color: var(--text-secondary);">
+                  ${shortText(fish)}
+                </p>
+              </div>
+              <div class="pt-1 flex items-center justify-between text-xs font-semibold">
+                <span>${formatRupiah(fish.price)}</span>
+                <span style="color: var(--accent-hover);">Lihat Detail →</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div
+          ontouchstart="handleHeroTouchStart(event)"
+          ontouchend="handleHeroTouchEnd(event)"
+          class="card-hover rounded-2xl p-5 border sm:h-[232px] flex flex-col justify-between select-none"
+          style="background-color: var(--bg-card); border-color: var(--border-line);"
+        >
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-white" style="background-color: var(--accent-sage);">Voucher</span>
+              <span class="text-[11px]" style="color: var(--text-secondary);"></span>
+            </div>
+            <h3 class="font-brand text-2xl sm:text-3xl font-semibold leading-tight line-clamp-1">${heroPromo.title()}</h3>
+            <p class="text-xs leading-relaxed line-clamp-2" style="color: var(--text-secondary);">
+              ${heroPromo.text()}
+            </p>
+          </div>
+
+          <div class="pt-2 flex items-center justify-between gap-3">
+            <div class="px-3.5 py-2 rounded-xl border border-dashed text-xs font-semibold tracking-wider" style="border-color: var(--accent-primary); background-color: var(--bg-elevated);">
+              SAEVÉ
+            </div>
+            <button onclick="scrollToCatalog()" class="btn-primary px-4 py-2 rounded-full text-xs">
+              Belanja
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHomeView() {
+      const categories = ['Semua', ...new Set(PRODUCTS.map(p => p.category))];
+      const q = state.searchQuery.trim().toLowerCase();
+
+      const filteredProducts = PRODUCTS.filter(p => {
+        const matchCat = state.selectedCategory === 'Semua' || p.category === state.selectedCategory;
+        const matchQ = !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.description.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      const { detailedItems, subtotal, totalQty } = getCartDetails();
+      const slideCaptions = [
+        '1/3 · Sorotan Koleksi & Upcycled Denim',
+        '2/3 · Edisi Terbatas Sashiko Handcraft',
+        '3/3 · Promo & Voucher Checkout'
+      ];
+
+      return `
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 space-y-10">
+
+          <!-- Editorial Banner Hero with Slideable Interactive Showcase -->
+          <section class="surface-card rounded-3xl p-6 sm:p-9 lg:p-11 overflow-hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+              <!-- Left Editorial Copy -->
+              <div class="lg:col-span-6 space-y-5">
+                <div class="flex flex-wrap items-center gap-2 text-xs" style="color: var(--text-secondary);">
+                  <span class="px-3 py-1 rounded-full font-medium badge-oat">Handmade Studio</span>
+                  <span>•</span>
+                  <span>Upcycled Sashiko Denim</span>
+                </div>
+
+                <h1 class="font-brand text-3xl sm:text-5xl font-semibold leading-[1.12] tracking-tight" style="color: var(--text-primary);">
+                  Kilau Halus yang Dirangkai Perlahan untuk Setiap Cerita.
+                </h1>
+
+                <p class="text-xs sm:text-sm leading-relaxed max-w-xl" style="color: var(--text-secondary);">
+                  Setiap gelang kristal, cincin manik, dan bag charm upcycled denim dibuat satu per satu di studio kecil kami dengan perhatian penuh pada tekstur dan kenyamanan.
+                </p>
+
+                <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    onclick="scrollToCatalog()"
+                    class="btn-primary px-5 py-3 rounded-full text-xs sm:text-sm font-medium shadow-xs"
+                  >
+                    Jelajahi Koleksi
+                  </button>
+                  <button
+                    onclick="navigateTo('story')"
+                    class="px-5 py-3 rounded-full text-xs sm:text-sm font-medium badge-oat hover:opacity-85 transition-opacity"
+                  >
+                    Cerita Upcycled Denim
+                  </button>
+                  <button
+                    onclick="openCatalogModal()"
+                    title="Lihat & unduh SAEVÉ Catalog 2026 (PDF)"
+                    class="btn-outline px-4 py-3 rounded-full text-xs sm:text-sm font-medium inline-flex items-center gap-1.5"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"></path>
+                    </svg>
+                    <span>Katalog PDF</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Right Interactive Slideable Visual Showcase Frame -->
+              <div class="lg:col-span-6" ${heroCount() ? '' : 'style="display:none"'}>
+                <div class="rounded-3xl p-4 sm:p-5 border space-y-3.5" style="background-color: var(--bg-elevated); border-color: var(--border-line);">
+                  ${renderHeroShowcaseSlide()}
+
+                  <!-- Carousel Controls: Caption + Prev/Next Arrows & Dots -->
+                  <div class="flex items-center justify-between gap-2 pt-1 px-1">
+                    <span class="text-[11px] truncate" style="color: var(--text-secondary);">
+                      ${(state.heroSlide % Math.max(heroCount(), 1)) + 1}/${heroCount()} · Sorotan Koleksi
+                    </span>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                      <div class="flex items-center gap-1.5 mr-1">
+                        ${Array.from({ length: heroCount() }, (_, i) => i).map(idx => `
+                          <button
+                            onclick="setHeroSlide(${idx})"
+                            aria-label="Slide ${idx + 1}"
+                            class="h-1.5 rounded-full transition-all"
+                            style="width: ${state.heroSlide === idx ? '18px' : '6px'}; background-color: ${state.heroSlide === idx ? 'var(--accent-primary)' : 'var(--border-line)'};"
+                          ></button>
+                        `).join('')}
+                      </div>
+
+                      <button
+                        onclick="changeHeroSlide(-1)"
+                        aria-label="Slide sebelumnya"
+                        class="w-7 h-7 rounded-full border flex items-center justify-center text-xs hover:opacity-80 transition-opacity"
+                        style="border-color: var(--border-line); background-color: var(--bg-card);"
+                      >
+                        ‹
+                      </button>
+                      <button
+                        onclick="changeHeroSlide(1)"
+                        aria-label="Slide berikutnya"
+                        class="w-7 h-7 rounded-full border flex items-center justify-center text-xs hover:opacity-80 transition-opacity"
+                        style="border-color: var(--border-line); background-color: var(--bg-card);"
+                      >
+                        ›
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Main Split Workspace: Left Product Catalog (~68%) + Right Sticky Cart & Quick Track (~32%) -->
+          <section id="catalog-section" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start scroll-mt-20">
+
+            <!-- LEFT: Clean Filter Bar + All Products Grid -->
+            <div class="lg:col-span-8 space-y-5">
+              <!-- Category Filter Pills -->
+              <div class="flex flex-wrap items-center gap-2">
+                ${categories.map(cat => {
+                  const active = state.selectedCategory === cat;
+                  return `
+                    <button
+                      onclick="setCategory('${cat}')"
+                      class="px-4 py-2 rounded-full text-xs font-medium transition-all ${active ? 'text-white shadow-xs' : 'btn-outline'}"
+                      style="${active ? 'background-color: var(--accent-primary);' : ''}"
+                    >
+                      ${cat}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              ${q ? `
+                <div class="flex items-center justify-between px-4 py-2.5 rounded-xl surface-card text-xs">
+                  <span>Menampilkan hasil untuk <strong>"${state.searchQuery}"</strong> (${filteredProducts.length} produk)</span>
+                  <button onclick="clearSearch()" class="underline" style="color: var(--accent-terra);">Hapus filter</button>
+                </div>
+              ` : ''}
+
+              <!-- Product Grid -->
+              ${filteredProducts.length === 0 ? `
+                <div class="surface-card rounded-2xl p-10 text-center space-y-3">
+                  <p class="font-brand text-2xl">Produk tidak ditemukan</p>
+                  <p class="text-xs" style="color: var(--text-secondary);">Coba kata kunci lain atau pilih kategori Semua.</p>
+                  <button onclick="resetFilters()" class="btn-primary px-5 py-2 rounded-full text-xs">Tampilkan Semua Produk</button>
+                </div>
+              ` : `
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  ${filteredProducts.map(product => {
+                    const totalStock = product.variants.reduce(
+                      (sum, v) => sum + v.options.reduce((s, o) => s + o.stock, 0),
+                      0
+                    );
+                    const isOutOfStock = totalStock <= 0;
+                    const isLowStock = totalStock > 0 && totalStock <= 3;
+
+                    return `
+                      <article
+                        onclick="navigateTo('detail', '${product.id}')"
+                        class="group surface-card card-hover rounded-2xl overflow-hidden flex flex-col cursor-pointer"
+                      >
+                        <!-- Product Image Frame -->
+                        <div class="relative aspect-square w-full overflow-hidden">
+                          ${renderProductArtwork(product, product.variants[0], 0, true)}
+
+                          <!-- Top Badges -->
+                          <div class="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-start justify-between gap-1">
+                            ${product.upcycledDenim ? `
+                              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-medium badge-oat shadow-2xs">
+                                Upcycled Denim
+                              </span>
+                            ` : '<span></span>'}
+
+                            ${isOutOfStock ? `
+                              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-black/70 text-white">
+                                Stok Habis
+                              </span>
+                            ` : isLowStock ? `
+                              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-medium text-white" style="background-color: var(--accent-terra);">
+                                Sisa ${totalStock}
+                              </span>
+                            ` : ''}
+                          </div>
+                        </div>
+
+                        <!-- Card Content -->
+                        <div class="p-3.5 sm:p-4 flex-1 flex flex-col justify-between space-y-3">
+                          <div class="space-y-1">
+                            <div class="text-[10px] uppercase tracking-wider" style="color: var(--text-secondary);">
+                              ${product.category}
+                            </div>
+                            <h3 class="font-brand text-lg sm:text-xl font-semibold leading-snug group-hover:underline">
+                              ${product.name}
+                            </h3>
+                            <p class="text-[11px] line-clamp-2 leading-relaxed" style="color: var(--text-secondary);">
+                              ${shortText(product)}
+                            </p>
+                          </div>
+
+                          <div class="pt-2 border-t flex items-center justify-between gap-2" style="border-color: var(--border-line);">
+                            <span class="text-xs sm:text-sm font-semibold">${formatRupiah(product.price)}</span>
+                            <button
+                              onclick="event.stopPropagation(); addToCart('${product.id}', '${product.variants[0].id}', '${product.variants[0].options[0].label}', 1)"
+                              ${isOutOfStock ? 'disabled' : ''}
+                              class="px-3 py-1.5 rounded-full text-[11px] font-medium transition-all ${isOutOfStock ? 'opacity-40 cursor-not-allowed border' : 'btn-primary'}"
+                            >
+                              + Pesan
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
+            <!-- RIGHT: Sticky Integrated Cart Panel + Quick Order Tracker Card -->
+            <div class="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
+              <!-- Card 1: Pesanan Anda -->
+              <aside id="home-cart-panel" class="surface-card card-hover rounded-3xl p-5 space-y-4" style="box-shadow: var(--shadow-soft);">
+                <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--border-line);">
+                  <div>
+                    <h2 class="font-brand text-2xl font-semibold">Pesanan Anda</h2>
+                    <p class="text-[11px]" style="color: var(--text-secondary);">Ringkasan keranjang belanja</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full text-xs font-medium badge-oat">
+                    ${totalQty} item
+                  </span>
+                </div>
+
+                ${detailedItems.length === 0 ? `
+                  <div class="py-6 text-center space-y-2">
+                    <p class="text-xs" style="color: var(--text-secondary);">Keranjang masih kosong.</p>
+                    <p class="text-[11px]" style="color: var(--text-secondary);">Pilih produk di samping untuk mulai memesan tanpa perlu login.</p>
+                  </div>
+                ` : `
+                  <div class="space-y-3 max-h-[320px] overflow-y-auto pr-1">
+                    ${detailedItems.map(item => `
+                      <div class="p-3 rounded-xl surface-elevated hover-lift flex gap-3 items-start">
+                        <div class="w-14 h-14 rounded-lg overflow-hidden shrink-0">
+                          ${renderVariantPhoto(item.product, item.variant, 0, true)}
+                        </div>
+                        <div class="flex-1 min-w-0">
+                          <div class="flex items-start justify-between gap-2">
+                            <h4 class="text-xs font-semibold truncate">${item.product.name}</h4>
+                            <button onclick="removeCartItem(${item.idx})" title="Hapus" class="text-[11px] opacity-60 hover:opacity-100">✕</button>
+                          </div>
+                          <p class="text-[11px] truncate" style="color: var(--text-secondary);">
+                            ${item.variant.colorName} · ${item.option.label}
+                          </p>
+                          ${item.product.upcycledDenim ? `
+                            <span class="inline-block mt-1 px-1.5 py-0.2 rounded text-[9px] badge-oat">Upcycled Denim</span>
+                          ` : ''}
+                          <div class="mt-2 flex items-center justify-between">
+                            <span class="text-xs font-semibold">${formatRupiah(item.lineTotal)}</span>
+                            <div class="inline-flex items-center rounded-lg border" style="border-color: var(--border-line);">
+                              <button onclick="updateCartQty(${item.idx}, -1)" class="px-2 py-0.5 text-xs hover:opacity-75">−</button>
+                              <span class="px-2 text-xs font-medium">${item.qty}</span>
+                              <button onclick="updateCartQty(${item.idx}, 1)" class="px-2 py-0.5 text-xs hover:opacity-75">+</button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+
+                  <div class="pt-3 border-t space-y-3.5" style="border-color: var(--border-line);">
+                    <div class="flex items-center justify-between text-xs">
+                      <span style="color: var(--text-secondary);">Subtotal Produk</span>
+                      <span class="text-base font-semibold">${formatRupiah(subtotal)}</span>
+                    </div>
+                    <button onclick="navigateTo('checkout')" class="btn-primary w-full py-3.5 rounded-2xl text-xs sm:text-sm tracking-wide">
+                      Lanjut ke Checkout →
+                    </button>
+
+                    <!-- 3-Step Horizontal Indicator Line below Checkout Button -->
+                    <div class="flex items-center justify-center gap-1.5 pt-0.5" title="Langkah 1 dari 3: Pilih Produk & Keranjang">
+                      <span class="h-1 w-6 rounded-full" style="background-color: var(--accent-primary);"></span>
+                      <span class="h-1 w-1.5 rounded-full" style="background-color: var(--border-line);"></span>
+                      <span class="h-1 w-2.5 rounded-full" style="background-color: var(--accent-terra);"></span>
+                    </div>
+                  </div>
+                `}
+              </aside>
+
+              <!-- Card 2: Lacak Pesanan (SV-...) Notification-style Card -->
+              <div class="surface-card card-hover rounded-3xl p-5 space-y-3" style="box-shadow: var(--shadow-soft);">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-sm font-semibold tracking-tight" style="color: var(--text-primary);">
+                    Lacak Pesanan (SV-...)
+                  </h3>
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-medium badge-oat whitespace-nowrap">
+                    Lacak Status
+                  </span>
+                </div>
+
+                <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+                  Sudah checkout? Cek ongkir, status pembayaran &amp; resi pesanan Anda secara langsung.
+                </p>
+
+                <form onsubmit="submitQuickTrack(event)" class="flex items-center gap-2 pt-0.5">
+                  <input
+                    type="text"
+                    value="${state.quickTrackInput}"
+                    oninput="state.quickTrackInput = this.value"
+                    placeholder="SV-261212-101"
+                    class="input-saeve flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm uppercase"
+                  />
+                  <button
+                    type="submit"
+                    class="btn-primary px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-medium shrink-0"
+                  >
+                    Cek
+                  </button>
+                </form>
+              </div>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function submitQuickTrack(event) {
+      if (event) event.preventDefault();
+      const code = (state.quickTrackInput || '').trim().toUpperCase();
+      if (!code) {
+        showToast('Masukkan kode pesanan (contoh: SV-261212-101)');
+        return;
+      }
+      state.trackingSearchCode = code;
+      navigateTo('tracking');
+    }
+
+    function setCategory(cat) {
+      state.selectedCategory = cat;
+      renderApp();
+    }
+
+    function resetFilters() {
+      state.selectedCategory = 'Semua';
+      state.searchQuery = '';
+      const input = document.getElementById('global-search-input');
+      if (input) input.value = '';
+      renderApp();
+    }
+
+    function renderStoryView() {
+      const denimProducts = PRODUCTS.filter(p => p.upcycledDenim);
+
+      return `
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16 space-y-12">
+          <!-- Top Navigation Header Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <button
+              onclick="navigateTo('home')"
+              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-medium border transition-all hover:opacity-85"
+              style="background-color: var(--bg-card); border-color: var(--border-line); color: var(--text-primary);"
+            >
+              <span>← Kembali ke Beranda</span>
+            </button>
+            <div class="text-xs sm:text-sm" style="color: var(--text-secondary);">
+              Story &amp; Craft / Upcycled Denim &amp; Sashiko
+            </div>
+          </div>
+
+          <!-- Editorial Header -->
+          <section class="surface-card rounded-3xl p-7 sm:p-11 space-y-5">
+            <span class="inline-block px-3.5 py-1 rounded-full text-xs font-medium badge-oat">
+              Journal &amp; Craftsmanship
+            </span>
+            <h1 class="font-brand text-3xl sm:text-5xl font-semibold leading-tight">
+              Memberi Kehidupan Kedua pada Setiap Helai Denim Lama.
+            </h1>
+            <p class="text-xs sm:text-base leading-relaxed max-w-3xl" style="color: var(--text-secondary);">
+              Di studio SAEVÉ Banyuwangi, kami percaya perhiasan dan aksesori tidak harus lahir dari bahan baru semata. Setiap kain denim bekas pakai dipilih, dicuci bersih, dipotong pola secara manual, lalu disulam satu per satu menggunakan teknik jelujur tradisional Jepang, <strong>Sashiko</strong>.
+            </p>
+          </section>
+
+          <!-- 3 Pillars of Craft -->
+          <section class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="surface-card card-hover rounded-3xl p-6 space-y-3">
+              <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-brand text-lg font-semibold badge-oat">01</div>
+              <h2 class="font-brand text-2xl font-semibold">Upcycled Denim Pilihan</h2>
+              <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--text-secondary);">
+                Kami mengurasi tekstil denim katun tebal dengan karakter pudar (<em>fading</em>) alami. Karena berasal dari kain olahan ulang, tidak ada dua produk yang memiliki gradasi warna indigo yang sama persis.
+              </p>
+            </div>
+
+            <div class="surface-card card-hover rounded-3xl p-6 space-y-3">
+              <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-brand text-lg font-semibold badge-oat">02</div>
+              <h2 class="font-brand text-2xl font-semibold">Sulaman Tangan Sashiko</h2>
+              <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--text-secondary);">
+                Tusukan benang katun putih di atas indigo bukan sekadar hiasan geometris, melainkan teknik memperkuat serat kain yang membutuhkan ketelitian dan ritme pengerjaan perlahan.
+              </p>
+            </div>
+
+            <div class="surface-card card-hover rounded-3xl p-6 space-y-3">
+              <div class="w-10 h-10 rounded-2xl flex items-center justify-center font-brand text-lg font-semibold badge-oat">03</div>
+              <h2 class="font-brand text-2xl font-semibold">Handmade Shrink Charm</h2>
+              <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--text-secondary);">
+                Setiap seri <em>Glimpse</em> dan <em>Fish Pocket</em> dilengkapi charm mini yang digambar tangan, dipanggang hingga menyusut padat, lalu dilapisi pelindung agar ringan dan tahan gores.
+              </p>
+            </div>
+          </section>
+
+          <!-- Interactive Lookbook & Featured Upcycled Denim Pieces -->
+          <section class="space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div>
+                <span class="text-xs uppercase tracking-widest" style="color: var(--text-secondary);">Lookbook &amp; Koleksi Terkait</span>
+                <h2 class="font-brand text-3xl font-semibold">Karya Upcycled Denim Studio SAEVÉ</h2>
+              </div>
+              <p class="text-xs" style="color: var(--text-secondary);">Klik kartu untuk melihat detail jahitan &amp; stok</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              ${denimProducts.map(prod => `
+                <div
+                  onclick="navigateTo('detail', '${prod.id}')"
+                  class="group surface-card card-hover rounded-3xl overflow-hidden cursor-pointer flex flex-col"
+                >
+                  <div class="aspect-square overflow-hidden relative">
+                    ${renderProductArtwork(prod, prod.variants[0], 1, true)}
+                    <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-medium badge-oat">
+                      Upcycled Denim
+                    </span>
+                  </div>
+                  <div class="p-5 flex-1 flex flex-col justify-between space-y-3">
+                    <div class="space-y-1">
+                      <h3 class="font-brand text-2xl font-semibold group-hover:underline">${prod.name}</h3>
+                      <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${shortText(prod)}</p>
+                    </div>
+                    <div class="pt-3 border-t flex items-center justify-between text-xs" style="border-color: var(--border-line);">
+                      <span class="font-semibold">${formatRupiah(prod.price)}</span>
+                      <span class="font-medium" style="color: var(--accent-hover);">Lihat Detail →</span>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderDetailView() {
+      const product = PRODUCTS.find(p => p.id === state.detail.productId) || PRODUCTS[0];
+      const variant = product.variants[state.detail.variantIdx] || product.variants[0];
+      const option = variant.options[state.detail.optionIdx] || variant.options[0];
+      const maxStock = option ? option.stock : 0;
+      const isRing = product.category === 'Cincin';
+      const breadcrumbGroup = product.upcycledDenim ? 'Upcycled Denim' : product.category;
+
+      return `
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-14 space-y-6">
+          <!-- Top Bar Matching Screenshot Reference (image_2028be.png) -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <button
+              onclick="navigateTo('home')"
+              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-medium border transition-all hover:opacity-85"
+              style="background-color: var(--bg-card); border-color: var(--border-line); color: var(--text-primary);"
+            >
+              <span>← Kembali ke Koleksi</span>
+            </button>
+
+            <nav aria-label="Breadcrumb" class="text-xs sm:text-sm" style="color: var(--text-secondary);">
+              Collection / ${breadcrumbGroup} / <span style="color: var(--text-primary);">${product.name}</span>
+            </nav>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <!-- Left: 4-Stage Product Photo Gallery -->
+            <div class="lg:col-span-6 space-y-3">
+              <div class="surface-card rounded-3xl aspect-square overflow-hidden relative">
+                ${renderVariantPhoto(product, variant, state.detail.angleIdx, false)}
+                ${product.upcycledDenim ? `
+                  <span class="absolute top-4 left-4 px-3 py-1 rounded-full text-xs font-medium badge-oat">
+                    Upcycled Denim · Handmade Sashiko
+                  </span>
+                ` : ''}
+              </div>
+
+              <!-- 4 Ordered Angle Thumbnails: Flat Lay, Detail, Styling, On Hand / On Bag -->
+              <div class="grid grid-cols-4 gap-2.5">
+                ${product.angles.map((angleTitle, idx) => {
+                  const active = state.detail.angleIdx === idx;
+                  return `
+                    <button
+                      onclick="setDetailAngle(${idx})"
+                      class="rounded-2xl overflow-hidden border-2 p-1 text-left transition-all surface-card"
+                      style="border-color: ${active ? 'var(--accent-primary)' : 'var(--border-line)'};"
+                    >
+                      <div class="aspect-square rounded-xl overflow-hidden mb-1">
+                        ${renderVariantPhoto(product, variant, idx, true)}
+                      </div>
+                      <div class="text-[10px] font-medium truncate px-1 pb-0.5">${angleTitle}</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Right: Product Info, Variant & Size Selection -->
+            <div class="lg:col-span-6 surface-card rounded-3xl p-6 sm:p-8 space-y-6">
+              <div class="space-y-2 border-b pb-5" style="border-color: var(--border-line);">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs uppercase tracking-widest" style="color: var(--text-secondary);">${product.category}</span>
+                  ${/cincin/i.test(product.category) ? `<button onclick="openSizeGuide()" class="text-xs font-medium underline underline-offset-4" style="color: var(--accent-sage);">
+                    Panduan Ukuran
+                  </button>` : ''}
+                </div>
+                <h1 class="font-brand text-3xl sm:text-4xl font-semibold">${product.name}</h1>
+                <div class="text-xl sm:text-2xl font-semibold">${formatRupiah(product.price)}</div>
+              </div>
+
+              <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--text-secondary);">
+                ${formatDescription(product)}
+              </p>
+
+              ${product.material && !/bag/i.test(product.category) ? `<div class="text-xs p-3.5 rounded-xl surface-elevated space-y-1">
+                <div class="font-medium">Material:</div>
+                <div style="color: var(--text-secondary);">${product.material}</div>
+              </div>` : ''}
+
+              <!-- Variant / Color Selector -->
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="uppercase tracking-wider font-medium" style="color: var(--text-secondary);">Tipe / Warna</span>
+                  <span class="font-medium">${variant.colorName}</span>
+                </div>
+                <div class="flex flex-wrap gap-2.5">
+                  ${product.variants.map((v, idx) => {
+                    const active = state.detail.variantIdx === idx;
+                    return `
+                      <button
+                        onclick="setDetailVariant(${idx})"
+                        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-all"
+                        style="background-color: ${active ? 'var(--bg-elevated)' : 'transparent'}; border-color: ${active ? 'var(--accent-primary)' : 'var(--border-line)'};"
+                      >
+                        <span>${v.colorName}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <!-- Size / Option Chips -->
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="uppercase tracking-wider font-medium" style="color: var(--text-secondary);">
+                    ${/cincin/i.test(product.category) ? 'Ukuran Cincin' : variant.options.some((o) => o.label !== 'Standar') ? 'Varian' : ''}
+                  </span>
+                  <span class="font-medium" style="color: ${maxStock > 0 ? 'var(--accent-sage)' : 'var(--accent-terra)'};">
+                    ${maxStock > 0 ? `Stok tersedia: ${maxStock} pcs` : 'Stok habis'}
+                  </span>
+                </div>
+                <div class="flex flex-wrap gap-2" ${!/cincin/i.test(product.category) && variant.options.every((o) => o.label === 'Standar') ? 'style="display:none"' : ''}>
+                  ${variant.options.map((opt, idx) => {
+                    const active = state.detail.optionIdx === idx;
+                    const oos = opt.stock <= 0;
+                    return `
+                      <button
+                        onclick="setDetailOption(${idx})"
+                        class="px-3.5 py-2 rounded-xl text-xs font-medium border transition-all ${oos ? 'opacity-45 line-through' : ''}"
+                        style="background-color: ${active ? 'var(--accent-primary)' : 'var(--bg-elevated)'}; color: ${active ? '#FFFFFF' : 'var(--text-primary)'}; border-color: ${active ? 'var(--accent-primary)' : 'var(--border-line)'};"
+                      >
+                        ${opt.label}
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <!-- Quantity & Add to Order CTA -->
+              <div class="pt-3 border-t flex flex-col sm:flex-row items-stretch sm:items-center gap-3" style="border-color: var(--border-line);">
+                <div class="inline-flex items-center justify-between sm:justify-start rounded-xl border px-2 py-1 surface-elevated" style="border-color: var(--border-line);">
+                  <button onclick="changeDetailQty(-1)" class="px-3 py-1.5 text-sm font-medium">−</button>
+                  <span class="px-4 text-sm font-semibold">${state.detail.qty}</span>
+                  <button onclick="changeDetailQty(1)" class="px-3 py-1.5 text-sm font-medium">+</button>
+                </div>
+
+                <button
+                  onclick="submitDetailToCart()"
+                  ${maxStock <= 0 ? 'disabled' : ''}
+                  class="btn-primary flex-1 py-3.5 px-6 rounded-xl text-xs sm:text-sm uppercase tracking-wider"
+                >
+                  ${maxStock <= 0 ? 'Stok Habis' : 'Tambah ke Pesanan'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function setDetailAngle(idx) {
+      state.detail.angleIdx = idx;
+      renderApp();
+    }
+
+    function setDetailVariant(idx) {
+      state.detail.variantIdx = idx;
+      state.detail.angleIdx = 0;
+      state.detail.optionIdx = 0;
+      state.detail.qty = 1;
+      renderApp();
+    }
+
+    function setDetailOption(idx) {
+      state.detail.optionIdx = idx;
+      state.detail.qty = 1;
+      renderApp();
+    }
+
+    function changeDetailQty(delta) {
+      const product = PRODUCTS.find(p => p.id === state.detail.productId);
+      const variant = product.variants[state.detail.variantIdx];
+      const option = variant.options[state.detail.optionIdx];
+      const maxStock = option ? option.stock : 1;
+      const next = state.detail.qty + delta;
+      if (next >= 1 && next <= Math.max(1, maxStock)) {
+        state.detail.qty = next;
+        renderApp();
+      }
+    }
+
+    function submitDetailToCart() {
+      const product = PRODUCTS.find(p => p.id === state.detail.productId);
+      const variant = product.variants[state.detail.variantIdx];
+      const option = variant.options[state.detail.optionIdx];
+      addToCart(product.id, variant.id, option.label, state.detail.qty);
+    }
+
+    function renderCheckoutView() {
+      const { detailedItems, subtotal, hasUpcycledDenim, discount, voucher, shippingCost, selectedCourier, grandTotal } = getCartDetails();
+
+      if (detailedItems.length === 0) {
+        return `
+          <div class="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
+            <h1 class="font-brand text-3xl font-semibold">Keranjang Pesanan Kosong</h1>
+            <p class="text-xs sm:text-sm" style="color: var(--text-secondary);">Silakan pilih produk terlebih dahulu sebelum menuju checkout.</p>
+            <button onclick="navigateTo('home')" class="btn-primary px-6 py-3 rounded-full text-xs uppercase tracking-wider">Kembali ke Home</button>
+          </div>
+        `;
+      }
+
+      const dest = state.checkout.selectedDestination;
+      const filteredDestinations = DESTINATIONS.filter(d =>
+        d.label.toLowerCase().includes(state.checkout.destinationSearch.toLowerCase()) ||
+        d.postal.includes(state.checkout.destinationSearch)
+      );
+
+      return `
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16 space-y-6">
+          <!-- Top Bar Matching Screenshot Reference (image_2024c3.png) -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <button
+              onclick="navigateTo('home')"
+              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-medium border transition-all hover:opacity-85"
+              style="background-color: var(--bg-card); border-color: var(--border-line); color: var(--text-primary);"
+            >
+              <span>← Kembali ke Katalog &amp; Keranjang</span>
+            </button>
+
+            <div class="text-xs sm:text-sm" style="color: var(--text-secondary);">
+              Langkah 2 dari 2 • Pengisian Data Pengiriman
+            </div>
+          </div>
+
+          <!-- Two-Column Checkout: Left Form + Right Sticky Summary with Submit Button -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+            <!-- LEFT COLUMN: Customer & Shipping Form (Matching image_1fb7c6.png) -->
+            <div class="lg:col-span-7 space-y-5">
+              <div>
+                <h1 class="font-brand text-3xl sm:text-4xl font-semibold">Checkout</h1>
+                <p class="text-xs italic mt-1" style="color: var(--text-secondary);">Tanpa akun. Cukup isi data berikut.</p>
+              </div>
+
+              <!-- Nama -->
+              <div class="space-y-1.5">
+                <label class="block text-[11px] font-medium uppercase tracking-wider" style="color: var(--text-secondary);">NAMA</label>
+                <input
+                  type="text"
+                  value="${state.checkout.name}"
+                  oninput="state.checkout.name = this.value"
+                  placeholder="Nama lengkap penerima"
+                  class="input-saeve w-full px-4 py-3 rounded-2xl text-sm"
+                />
+              </div>
+
+              <!-- No. WhatsApp -->
+              <div class="space-y-1.5">
+                <label class="block text-[11px] font-medium uppercase tracking-wider" style="color: var(--text-secondary);">NO. WHATSAPP</label>
+                <input
+                  type="tel"
+                  value="${state.checkout.whatsapp}"
+                  oninput="state.checkout.whatsapp = this.value"
+                  onblur="handleWaBlur(this)"
+                  placeholder="Contoh: 081234567890"
+                  class="input-saeve w-full px-4 py-3 rounded-2xl text-sm"
+                />
+                <p class="text-[11px]" style="color: var(--text-secondary);">Gunakan nomor WhatsApp aktif.</p>
+              </div>
+
+              <!-- Pengambilan Toggle -->
+              <div class="space-y-2">
+                <label class="block text-[11px] font-medium uppercase tracking-wider" style="color: var(--text-secondary);">PENGAMBILAN</label>
+                <div class="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onclick="setDeliveryMethod('kirim')"
+                    class="px-5 py-2.5 rounded-full text-xs font-medium uppercase tracking-wider border transition-all"
+                    style="background-color: ${state.checkout.deliveryMethod === 'kirim' ? 'var(--badge-bg)' : 'transparent'}; border-color: ${state.checkout.deliveryMethod === 'kirim' ? 'var(--accent-primary)' : 'var(--border-line)'};"
+                  >
+                    DIKIRIM
+                  </button>
+                  <button
+                    type="button"
+                    onclick="setDeliveryMethod('pickup')"
+                    class="px-5 py-2.5 rounded-full text-xs font-medium uppercase tracking-wider border transition-all"
+                    style="background-color: ${state.checkout.deliveryMethod === 'pickup' ? 'var(--badge-bg)' : 'transparent'}; border-color: ${state.checkout.deliveryMethod === 'pickup' ? 'var(--accent-primary)' : 'var(--border-line)'};"
+                  >
+                    AMBIL DI TOKO
+                  </button>
+                </div>
+              </div>
+
+              ${state.checkout.deliveryMethod === 'kirim' ? `
+                <!-- Kecamatan / Kelurahan Tujuan -->
+                <div class="space-y-2">
+                  <label class="block text-[11px] font-medium uppercase tracking-wider" style="color: var(--text-secondary);">KECAMATAN / KELURAHAN TUJUAN</label>
+
+                  ${dest ? `
+                    <div class="surface-elevated rounded-2xl p-4 flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-sm font-semibold">${dest.label}</div>
+                        <div class="text-xs mt-0.5" style="color: var(--text-secondary);">Kode pos ${dest.postal}</div>
+                      </div>
+                      <button type="button" onclick="clearDestination()" class="text-xs font-medium underline underline-offset-4" style="color: var(--accent-terra);">
+                        Ubah
+                      </button>
+                    </div>
+                  ` : `
+                    <div class="space-y-2">
+                      <input
+                        type="text"
+                        value="${state.checkout.destinationSearch}"
+                        oninput="searchDest(this.value)"
+                        placeholder="Ketik kecamatan / kota (mis. Giri, Banyuwangi, Malang, Jakarta)..."
+                        class="input-saeve w-full px-4 py-3 rounded-2xl text-sm"
+                      />
+                      <div id="dest-list"></div>
+                    </div>
+                  `}
+                </div>
+
+                <!-- Detail Alamat -->
+                <div class="space-y-1.5">
+                  <label class="block text-[11px] font-medium uppercase tracking-wider" style="color: var(--text-secondary);">DETAIL ALAMAT</label>
+                  <textarea
+                    rows="2"
+                    oninput="state.checkout.addressDetail = this.value"
+                    placeholder="Nama jalan, nomor rumah, RT/RW, patokan..."
+                    class="input-saeve w-full px-4 py-3 rounded-2xl text-sm"
+                  >${state.checkout.addressDetail}</textarea>
+                </div>
+
+                <!-- Automatic Shipping Courier List (Matching image_1fb7c6.png) -->
+                ${dest ? `
+                  <div class="space-y-2.5 pt-1">
+                    <label class="block text-[11px] font-medium uppercase tracking-wider" style="color: var(--text-secondary);">PILIH LAYANAN PENGIRIMAN</label>
+                    <div class="space-y-2.5">
+                      ${dest.couriers.map(c => {
+                        const isSelected = selectedCourier && selectedCourier.id === c.id;
+                        return `
+                          <button
+                            type="button"
+                            onclick="selectCourier('${c.id}')"
+                            class="w-full text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-4"
+                            style="background-color: ${isSelected ? 'var(--bg-card)' : 'var(--bg-elevated)'}; border-color: ${isSelected ? 'var(--accent-primary)' : 'var(--border-line)'}; border-width: ${isSelected ? '2px' : '1px'};"
+                          >
+                            <div>
+                              <div class="text-xs sm:text-sm font-semibold tracking-wide">${c.name}</div>
+                              <div class="text-xs mt-0.5" style="color: var(--text-secondary);">${c.desc}</div>
+                            </div>
+                            <div class="text-xs sm:text-sm font-semibold whitespace-nowrap">
+                              ${formatRupiah(c.cost)}
+                            </div>
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+              ` : `
+                <div class="surface-card rounded-2xl p-4 text-xs space-y-1">
+                  <div class="font-semibold">Ambil Langsung di Studio SAEVÉ</div>
+                  <p style="color: var(--text-secondary);">${STORE_ADDRESS} · Bebas ongkos kirim. Jadwal pengambilan dikonfirmasi melalui WhatsApp.</p>
+                </div>
+              `}
+
+              <!-- Mandatory Upcycled Denim Confirmation Checkbox (#B4534A Soft Terracotta Red) -->
+              ${hasUpcycledDenim ? `
+                <label class="flex items-start gap-3 p-4 rounded-2xl border cursor-pointer" style="border-color: var(--accent-terra); background-color: rgba(180, 83, 74, 0.06);">
+                  <input
+                    type="checkbox"
+                    ${state.checkout.denimConfirmed ? 'checked' : ''}
+                    onchange="state.checkout.denimConfirmed = this.checked; renderApp();"
+                    class="mt-1 w-4 h-4 rounded"
+                    style="accent-color: var(--accent-terra);"
+                  />
+                  <span class="text-xs leading-relaxed">
+                    <strong style="color: var(--accent-terra);">Konfirmasi Produk Upcycled Denim:</strong> Saya memahami bahwa seri <em>Upcycled Denim</em> menggunakan bahan denim daur ulang dan sulaman tangan Sashiko, sehingga gradasi warna kain serta detail jahitan tiap produk memiliki karakter unik dan tidak identik 100%.
+                  </span>
+                </label>
+              ` : ''}
+            </div>
+
+            <!-- RIGHT COLUMN: STICKY RINGKASAN PESANAN + TOMBOL BUAT PESANAN (NO SCROLL NEEDED) -->
+            <aside class="lg:col-span-5 lg:sticky lg:top-20 surface-card rounded-3xl p-6 space-y-5" style="box-shadow: var(--shadow-soft);">
+              <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--border-line);">
+                <h2 class="font-brand text-2xl font-semibold">Ringkasan Pesanan</h2>
+                <span class="text-xs" style="color: var(--text-secondary);">${detailedItems.length} jenis</span>
+              </div>
+
+              <!-- Itemized Products -->
+              <div class="space-y-2.5 max-h-52 overflow-y-auto pr-1 text-xs">
+                ${detailedItems.map(item => `
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <div class="font-medium">${item.product.name} <span style="color: var(--text-secondary);">× ${item.qty}</span></div>
+                      <div class="text-[11px]" style="color: var(--text-secondary);">${item.variant.colorName} · ${item.option.label}</div>
+                    </div>
+                    <span class="font-medium whitespace-nowrap">${formatRupiah(item.lineTotal)}</span>
+                  </div>
+                `).join('')}
+              </div>
+
+              <!-- Voucher Selector Row -->
+              <div class="pt-3 border-t" style="border-color: var(--border-line);">
+                <button
+                  type="button"
+                  onclick="openVoucherModal()"
+                  class="w-full p-3 rounded-xl surface-elevated flex items-center justify-between text-xs hover:opacity-85"
+                >
+                  <span class="font-medium" style="color: ${voucher ? 'var(--accent-sage)' : 'var(--text-primary)'};">
+                    ${voucher ? `Voucher aktif: ${voucher.code}` : 'Gunakan Voucher / Kode Promo'}
+                  </span>
+                  <span style="color: var(--text-secondary);">Pilih ›</span>
+                </button>
+              </div>
+
+              <!-- Cost Breakdown -->
+              <div class="space-y-2 pt-2 border-t text-xs" style="border-color: var(--border-line);">
+                <div class="flex justify-between">
+                  <span style="color: var(--text-secondary);">Subtotal</span>
+                  <span>${formatRupiah(subtotal)}</span>
+                </div>
+                ${discount > 0 ? `
+                  <div class="flex justify-between font-medium" style="color: var(--accent-sage);">
+                    <span>Diskon Voucher (${voucher.code})</span>
+                    <span>− ${formatRupiah(discount)}</span>
+                  </div>
+                ` : ''}
+                <div class="flex justify-between">
+                  <span style="color: var(--text-secondary);">
+                    Ongkos Kirim ${selectedCourier ? `(${selectedCourier.name})` : (state.checkout.deliveryMethod === 'kirim' ? '(ditetapkan admin)' : '(Ambil di toko)')}
+                  </span>
+                  <span>${shippingCost > 0 ? formatRupiah(shippingCost) : 'Rp 0'}</span>
+                </div>
+                <div class="flex justify-between items-baseline pt-3 border-t" style="border-color: var(--border-line);">
+                  <span class="font-semibold text-sm">Total Pembayaran</span>
+                  <span class="text-xl font-bold">${formatRupiah(grandTotal)}</span>
+                </div>
+              </div>
+
+              <!-- Primary Submit Button Right Inside Sticky Summary -->
+              <div class="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onclick="submitOrder()"
+                  class="btn-primary w-full py-3.5 px-6 rounded-2xl text-xs sm:text-sm uppercase tracking-wider shadow-sm"
+                >
+                  Buat Pesanan · ${formatRupiah(grandTotal)}
+                </button>
+                <p class="text-[11px] text-center leading-relaxed" style="color: var(--text-secondary);">
+                  Nomor rekening transfer dikirim admin lewat WhatsApp.
+                </p>
+              </div>
+            </aside>
+
+          </div>
+        </div>
+      `;
+    }
+
+
+    function setDeliveryMethod(method) {
+      state.checkout.deliveryMethod = method;
+      renderApp();
+    }
+
+    function clearDestination() {
+      state.checkout.selectedDestination = null;
+      state.checkout.destinationSearch = '';
+      renderApp();
+    }
+
+    function selectCourier(courierId) {
+      state.checkout.selectedCourierId = courierId;
+      renderApp();
+    }
+
+    function renderOrderCreatedView() {
+      const order = state.orders.find(o => o.code === state.activeOrderCode) || state.orders[0];
+      return `
+        <div class="max-w-2xl mx-auto px-4 pt-10 pb-16 space-y-6">
+          <div class="surface-card rounded-3xl p-6 sm:p-8 text-center space-y-4">
+            <div class="w-12 h-12 rounded-full mx-auto flex items-center justify-center text-white text-lg" style="background-color: var(--accent-sage);">
+              ✓
+            </div>
+            <div class="space-y-1">
+              <span class="text-xs uppercase tracking-widest" style="color: var(--text-secondary);">Pesanan Berhasil Dibuat</span>
+              <h1 class="font-brand text-3xl sm:text-4xl font-semibold">${order.code}</h1>
+            </div>
+            <p class="text-xs sm:text-sm max-w-md mx-auto leading-relaxed" style="color: var(--text-secondary);">
+              Terima kasih, <strong>${order.customerName}</strong>. Pesananmu sudah kami terima.</p>
+
+            <p class="text-xs">Hubungi admin untuk ongkir (bila belum dihitung) dan rekening transfer.</p>
+            <div class="flex flex-col sm:flex-row gap-3 pt-2">
+              <button onclick="navigateTo('tracking')" class="btn-primary flex-1 py-3 rounded-xl text-xs uppercase tracking-wider">
+                Lihat Status Pesanan
+              </button>
+              <button onclick="navigateTo('home')" class="btn-outline flex-1 py-3 rounded-xl text-xs uppercase tracking-wider">
+                Kembali ke Home
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTrackingView() {
+      const matchedOrder = state.orders.find(
+        o => o.code.toUpperCase() === state.trackingSearchCode.trim().toUpperCase()
+      );
+
+      const steps = [
+        { key: 'menunggu_pembayaran', label: 'Menunggu Pembayaran' },
+        { key: 'diproses', label: 'Dirangkai di Studio' },
+        { key: 'dikirim', label: 'Dikirim Kurir' },
+        { key: 'selesai', label: 'Selesai' }
+      ];
+
+      let orderHtml = '';
+      if (matchedOrder) {
+        const itemsSubtotal = matchedOrder.items.reduce((s, i) => s + i.price * i.qty, 0);
+        const total = Math.max(0, itemsSubtotal - matchedOrder.discount) + matchedOrder.shippingCost;
+        const currentStepIdx = steps.findIndex(s => s.key === matchedOrder.status);
+
+        orderHtml = `
+          <div class="surface-card card-hover rounded-3xl p-6 sm:p-8 space-y-6">
+            <!-- Header Struk -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b" style="border-color: var(--border-line);">
+              <div>
+                <div class="font-brand text-2xl font-semibold tracking-[0.15em]">SAEVÉ</div>
+                <div class="text-xs mt-0.5" style="color: var(--text-secondary);">Kode Pesanan: <strong style="color: var(--text-primary);">${matchedOrder.code}</strong></div>
+              </div>
+              <span class="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-medium text-white" style="background-color: ${matchedOrder.status === 'menunggu_pembayaran' ? 'var(--accent-terra)' : 'var(--accent-sage)'};">
+                ${steps[currentStepIdx]?.label || matchedOrder.statusText}
+              </span>
+            </div>
+
+            <!-- Status Timeline -->
+            <div class="grid grid-cols-2 gap-2 text-xs" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">
+              ${steps.map((st, idx) => {
+                const done = idx <= currentStepIdx;
+                return `
+                  <div class="p-3 rounded-2xl border" style="background-color: ${done ? 'var(--bg-elevated)' : 'transparent'}; border-color: ${done ? 'var(--accent-primary)' : 'var(--border-line)'}; opacity: ${done ? '1' : '0.55'};">
+                    <div class="text-[10px] font-semibold mb-0.5" style="color: var(--accent-primary);">0${idx + 1}</div>
+                    <div class="font-medium">${st.label}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Rincian Produk -->
+            <div class="space-y-2.5 text-xs">
+              <div class="text-[11px] uppercase tracking-wider font-medium" style="color: var(--text-secondary);">Item Pesanan</div>
+              ${matchedOrder.items.map(item => `
+                <div class="p-3 rounded-xl surface-elevated hover-lift flex items-center justify-between gap-3">
+                  <div>
+                    <div class="font-semibold">${item.name} × ${item.qty}</div>
+                    <div style="color: var(--text-secondary);">${item.variant}</div>
+                  </div>
+                  <div class="font-semibold">${formatRupiah(item.price * item.qty)}</div>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Rincian Pengiriman & List Ongkir (Requested Revision) -->
+            <div class="space-y-2.5 text-xs">
+              <div class="text-[11px] uppercase tracking-wider font-medium" style="color: var(--text-secondary);">Rincian Pengiriman &amp; Ongkos Kirim</div>
+              <div class="p-4 rounded-2xl surface-elevated space-y-2.5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-2.5 border-b" style="border-color: var(--border-line);">
+                  <div>
+                    <div class="font-semibold">${matchedOrder.customerName} (${matchedOrder.whatsapp})</div>
+                    <div style="color: var(--text-secondary);">${matchedOrder.destination}</div>
+                    <div style="color: var(--text-secondary);">${matchedOrder.addressDetail}</div>
+                  </div>
+                  ${matchedOrder.resi ? `
+                    <div class="mt-2 sm:mt-0 text-left sm:text-right">
+                      <span class="text-[10px] uppercase tracking-wider block" style="color: var(--text-secondary);">No. Resi</span>
+                      <button onclick="copyText('${matchedOrder.resi}')" class="font-semibold underline" style="color: var(--accent-sage);">${matchedOrder.resi}</button>
+                    </div>
+                  ` : ''}
+                </div>
+
+                <!-- Shipping Courier & Ongkir Card Row -->
+                <div class="flex items-center justify-between pt-0.5">
+                  <div>
+                    <div class="font-semibold">${matchedOrder.courierName}</div>
+                    <div style="color: var(--text-secondary);">${matchedOrder.courierDesc}</div>
+                  </div>
+                  <div class="text-sm font-semibold">${formatRupiah(matchedOrder.shippingCost)}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Total Pembayaran -->
+            <div class="pt-3 border-t space-y-1.5 text-xs" style="border-color: var(--border-line);">
+              <div class="flex justify-between">
+                <span style="color: var(--text-secondary);">Subtotal Produk</span>
+                <span>${formatRupiah(itemsSubtotal)}</span>
+              </div>
+              ${matchedOrder.discount > 0 ? `
+                <div class="flex justify-between" style="color: var(--accent-sage);">
+                  <span>Diskon Voucher</span>
+                  <span>− ${formatRupiah(matchedOrder.discount)}</span>
+                </div>
+              ` : ''}
+              <div class="flex justify-between">
+                <span style="color: var(--text-secondary);">Ongkos Kirim (${matchedOrder.courierName})</span>
+                <span>${formatRupiah(matchedOrder.shippingCost)}</span>
+              </div>
+              <div class="flex justify-between items-baseline pt-2 border-t" style="border-color: var(--border-line);">
+                <span class="font-semibold text-sm">Total</span>
+                <span class="text-xl font-bold">${formatRupiah(total)}</span>
+              </div>
+            </div>
+
+            <!-- Quick WhatsApp Confirmation -->
+            <div class="pt-2 flex flex-col sm:flex-row gap-3">
+              ${['dikirim', 'siap_ambil'].includes(matchedOrder.statusText) ? `<button type="button" onclick="confirmReceived()" class="btn-primary w-full py-3 rounded-xl text-xs uppercase tracking-wider">Pesanan Sudah Saya Terima</button>` : ''}
+              <a
+                href="https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Halo SAEVÉ, saya ingin konfirmasi pesanan ${matchedOrder.code}`)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-primary flex-1 py-3 rounded-xl text-xs text-center uppercase tracking-wider"
+              >
+                Konfirmasi via WhatsApp
+              </a>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16 space-y-8">
+          <!-- Top Navigation Header Bar (Matching Story & Craft Layout) -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <button
+              onclick="navigateTo('home')"
+              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-medium border transition-all hover:opacity-85 hover:-translate-x-0.5"
+              style="background-color: var(--bg-card); border-color: var(--border-line); color: var(--text-primary);"
+            >
+              <span>← Kembali ke Beranda</span>
+            </button>
+            <div class="text-xs sm:text-sm" style="color: var(--text-secondary);">
+              Cek Pesanan / Lacak Status &amp; Resi
+            </div>
+          </div>
+
+          <div class="max-w-3xl mx-auto space-y-6">
+            <div class="space-y-1">
+              <h1 class="font-brand text-3xl sm:text-4xl font-semibold">Cek Status Pesanan</h1>
+              <p class="text-xs sm:text-sm" style="color: var(--text-secondary);">Masukkan kode pesanan (contoh: SV-261212-101) untuk melihat status, kurir, rincian ongkir, dan nomor resi.</p>
+            </div>
+
+            <!-- Lookup Form -->
+            <div class="surface-card card-hover rounded-3xl p-5 space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <input
+                  type="text"
+                  value="${state.trackingSearchCode}"
+                  oninput="state.trackingSearchCode = this.value"
+                  placeholder="Kode Pesanan (SV-...)"
+                  class="input-saeve sm:col-span-5 px-4 py-2.5 rounded-xl text-sm uppercase"
+                />
+                <input
+                  type="tel"
+                  value="${state.trackingSearchWa}"
+                  oninput="state.trackingSearchWa = this.value"
+                  placeholder="No. WhatsApp"
+                  class="input-saeve sm:col-span-4 px-4 py-2.5 rounded-xl text-sm"
+                />
+                <button onclick="lookup()" class="btn-primary sm:col-span-3 py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider">
+                  Cek Pesanan
+                </button>
+              </div>
+
+              
+            </div>
+
+            ${matchedOrder ? orderHtml : `
+              <div class="surface-card card-hover rounded-2xl p-8 text-center text-xs" style="color: var(--text-secondary);">
+                Pesanan dengan kode tersebut tidak ditemukan. Silakan periksa kembali kode pesananmu.
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function selectSampleOrder(code, wa) {
+      state.trackingSearchCode = code;
+      state.trackingSearchWa = wa;
+      renderApp();
+    }
+
+    function openSizeGuide() {
+      const m = document.getElementById('size-guide-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeSizeGuide() {
+      const m = document.getElementById('size-guide-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function openCatalogModal() {
+      const m = document.getElementById('catalog-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeCatalogModal() {
+      const m = document.getElementById('catalog-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function closeVoucherModal() {
+      const m = document.getElementById('voucher-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function copyText(text) {
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast(`Tersalin: ${text}`);
+    }
+
+    function renderApp() {
+      const root = document.getElementById('app-root');
+      if (!root) return;
+
+      if (state.view === 'home') {
+        root.innerHTML = renderHomeView();
+      } else if (state.view === 'story') {
+        root.innerHTML = renderStoryView();
+      } else if (state.view === 'detail') {
+        root.innerHTML = renderDetailView();
+      } else if (state.view === 'checkout') {
+        root.innerHTML = renderCheckoutView();
+      } else if (state.view === 'created') {
+        root.innerHTML = renderOrderCreatedView();
+      } else if (state.view === 'tracking') {
+        root.innerHTML = renderTrackingView();
+      }
+      updateNavBadge();
+    }
+
+const WA_NUMBER = '6281234567890'; 
+const STORE_ADDRESS = 'Perum Villa Asri Blok B4 Sukowidi No. 1, Klatak, Kalipuro, Banyuwangi';
+const CART = 'saeve-cart-v3';
+const clean = (s) => String(s || '').replace(/'/g, '’').replace(/[<>"\\`]/g, '');
+const baseArt = renderProductArtwork;
+let cartSig = '', seq = 0;
+
+function mapProduct(p) {
+  const colors = [...new Set(p.variants.map((v) => v.color))];
+  const photos = p.photos || [];
+  return {
+    id: String(p.id), name: clean(p.name), category: clean(p.category), price: Number(p.price),
+    weight: Number(p.weight) || 100, description: clean(p.description), material: clean(p.material),
+    upcycledDenim: /bag/i.test(p.category), photos,
+    variants: colors.map((c) => ({
+      id: clean(c), colorName: clean([c, p.variants.find((v) => v.color === c).sku].filter(Boolean).join(' · Kode ')), raw: c,
+      hex: p.variants.find((v) => v.color === c).hex || p.color || '#B5A492',
+      code: clean(p.variants.find((v) => v.color === c).sku),
+      options: p.variants.filter((v) => v.color === c).map((v) => ({ label: clean(v.size || 'Standar'), stock: v.stock, vid: String(v.id) })).sort((x, y) => x.label.localeCompare(y.label, undefined, { numeric: true })),
+    })),
+    get angles() { const list = photoList(this, this.variants[state.detail.variantIdx] || this.variants[0]).map((f) => photoLabel(this, f)); return list.length ? list : ['Tampilan']; },
   };
 }
 
-function bindPrint() {
-  const button = $('[data-print]');
-  if (button) button.onclick = () => print();
+function photoList(product, variant) {
+  const mine = product.photos.filter((f) => variant && f.color === variant.raw);
+  const count = /cincin/i.test(product.category) ? 1 : /bag/i.test(product.category) ? 3 : 2;
+  const picked = Array.from({ length: count }, (_, i) => mine.find((f) => f.position === i + 1));
+  const rest = mine.filter((f) => !picked.includes(f) && f.position <= count);
+  const own = picked.map((f, i) => { const photo = f || rest.shift(); return photo && { ...photo, position: i + 1 }; }).filter(Boolean);
+  mine.filter((f) => f.position > count).sort((x, y) => x.position - y.position).forEach((f) => own.push(f));
+  return own.length ? own : product.photos.filter((f) => !f.color).slice(0, 1);
 }
 
-/* Struk: ambil ulang data pesanan dari server (status, resi) lalu gambar ulang halaman */
-function bindRefresh() {
-  const button = $('[data-refresh]');
-  if (!button) return;
-
-  button.onclick = async () => {
-    const order = API.getOrder(button.dataset.refresh);
-    if (!order) return;
-
-    button.disabled = true;
-    const fresh = await API.lookupOrder(order.code, order.phone);
-    if (fresh) {
-      route();
-    } else {
-      showToast('Gagal memperbarui. Coba lagi.');
-      button.disabled = false;
-    }
-  };
+function photoLabel(product, photo) {
+  if (!photo.color) return 'Tampilan';
+  const names = /cincin/i.test(product.category) ? ['Flat Lay'] : /bag/i.test(product.category) ? ['Flat Lay', 'Styling', 'On Bag'] : ['Flat Lay', 'Worn'];
+  if (photo.label) return clean(photo.label);
+  return 'Detail';
 }
 
-
-/* ===== Pratinjau katalog PDF =====
- * Zoom 100% = seluruh halaman muat di bingkai (tanpa scroll).
- * Zoom di atas 100% = bingkai tetap, isi digeser dengan drag/swipe.
- */
-
-let pdfDoc = null;
-let pdfPage = 1;
-let pdfZoom = 1;
-let pdfRendering = false;
-let pdfRenderAgain = false;
-let pdfResetScroll = false;
-let pdfEventsReady = false;
-
-const PDF_MIN_ZOOM = 1;
-const PDF_MAX_ZOOM = 3;
-const PDF_ZOOM_STEP = 0.25;
-
-/* True hanya kalau viewer PDF ada di halaman DAN sedang layar penuh */
-function pdfIsFullscreen() {
-  const viewer = $('#viewer');
-  return !!viewer && document.fullscreenElement === viewer;
+function photoTag(product, photo) {
+  return `<img src="${escapeHtml(photo.url)}" alt="${product.name}" class="w-full h-full object-cover">`;
 }
 
-/* Ukuran maksimum area halaman supaya satu halaman utuh selalu muat */
-function pdfBounds() {
-  if (pdfIsFullscreen()) {
-    return { w: innerWidth - 80, h: innerHeight - 160 };
+renderProductArtwork = function (product, variant, i = 0, compact = false) {
+  const photo = product.photos.find((f) => !f.color) || photoList(product, variant)[0];
+  return photo ? photoTag(product, photo) : baseArt(product, variant, i, compact);
+};
+
+function renderVariantPhoto(product, variant, i = 0, compact = false) {
+  const list = photoList(product, variant);
+  return list.length ? photoTag(product, list[i % list.length]) : baseArt(product, variant, i, compact);
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+function lines() {
+  return getCartDetails().detailedItems.map((i) => ({ variantId: i.option.vid, qty: i.qty }));
+}
+
+function updateNavBadge() {
+  const sig = JSON.stringify(state.cart);
+  if (sig !== cartSig) {
+    cartSig = sig;
+    localStorage.setItem(CART, sig);
+    state.checkout.voucherCode = '';
+    VOUCHERS = [];
   }
-  return { w: Math.min(app.clientWidth - 60, 540), h: innerHeight * 0.72 };
+  const total = state.cart.reduce((s, c) => s + c.qty, 0);
+  const badge = document.getElementById('nav-cart-badge');
+  badge.textContent = total;
+  badge.style.display = total ? 'flex' : 'none';
+};
+
+function searchDest(q) {
+  state.checkout.destinationSearch = q;
+  const box = document.getElementById('dest-list');
+  const mine = ++seq;
+  box.innerHTML = '';
+  if (q.trim().length < 3) return;
+  setTimeout(async () => {
+    if (mine !== seq) return;
+    try {
+      const list = await API.searchDestination(q.trim());
+      if (mine !== seq) return;
+      DESTINATIONS = list;
+      box.innerHTML = list.map((d, i) => `<button type="button" onclick="selectDestination(${i})" class="surface-elevated w-full text-left px-4 py-3 text-xs">${escapeHtml(d.label)}</button>`).join('') || '<p class="text-xs">Lokasi tidak ditemukan.</p>';
+    } catch (e) {
+      box.innerHTML = `<p class="text-xs mb-2">Pencarian bermasalah. Isi manual, ongkir ditetapkan admin.</p>
+        <input id="m-city" placeholder="Kota" class="input-saeve w-full px-4 py-2 rounded-xl text-sm mb-2">
+        <input id="m-zip" placeholder="Kode pos" maxlength="5" class="input-saeve w-full px-4 py-2 rounded-xl text-sm mb-2">
+        <button type="button" onclick="manualDest()" class="btn-primary px-4 py-2 rounded-full text-xs">Pakai</button>`;
+    }
+  }, 400);
 }
 
-async function renderPdfPage() {
-  const canvas = $('#pdf');
-  if (!canvas || !pdfDoc) return;
+function manualDest() {
+  const city = clean(document.getElementById('m-city').value).trim();
+  const postal = document.getElementById('m-zip').value.trim();
+  if (city.length < 3 || !/^\d{5}$/.test(postal)) return showToast('Lengkapi kota dan kode pos 5 angka');
+  state.checkout.selectedDestination = { manual: true, label: city, postal, couriers: [] };
+  renderApp();
+}
 
-  // Kalau masih merender, tandai agar dirender ulang setelah selesai
-  if (pdfRendering) {
-    pdfRenderAgain = true;
+async function selectDestination(i) {
+  const d = DESTINATIONS[i];
+  const dest = { id: d.id, label: clean(d.label), postal: clean(d.zip_code), city: d.label, couriers: [] };
+  state.checkout.selectedDestination = dest;
+  state.checkout.selectedCourierId = '';
+  renderApp();
+  const weight = getCartDetails().detailedItems.reduce((s, x) => s + x.product.weight * x.qty, 0);
+  try {
+    const list = await API.shippingCost(d.id, weight, ['jne', 'jnt', 'anteraja']);
+    dest.couriers = list.filter((s) => !/^JTR/i.test(s.service)).sort((a, b) => a.cost - b.cost).map((s) => ({
+      id: clean(s.code + '-' + s.service), name: clean(s.code.toUpperCase() + ' ' + s.service),
+      desc: clean(s.description + ' · ' + s.etd), cost: s.cost, courier: s.code, service: s.service,
+    }));
+    if (!dest.couriers.length) showToast('Belum ada layanan ke tujuan ini');
+  } catch (e) {
+    dest.manual = true;
+    showToast('Ongkir akan ditetapkan admin');
+  }
+  if (state.view === 'checkout') renderApp();
+};
+
+async function openVoucherModal() {
+  const list = document.getElementById('voucher-list');
+  list.innerHTML = 'Memuat…';
+  document.getElementById('voucher-modal').classList.replace('hidden', 'flex');
+  try {
+    const items = await apiRequest('/vouchers/available', { method: 'POST', body: JSON.stringify({ lines: lines() }) });
+    list.innerHTML = items.map((v) => `<div class="surface-elevated rounded-xl p-3 flex justify-between gap-3 text-xs">
+      <div><b>${escapeHtml(v.code)}</b><div>${v.eligible ? 'Hemat ' + formatRupiah(v.discount) : escapeHtml(v.reason)}</div></div>
+      <button onclick="selectVoucher('${clean(v.code)}')" ${v.eligible ? '' : 'disabled'} class="btn-primary px-3 rounded-lg">Gunakan</button></div>`).join('') || 'Belum ada voucher.';
+  } catch (e) { list.textContent = e.message; }
+};
+
+async function selectVoucher(code) {
+  try {
+    const v = await apiRequest('/vouchers/check', { method: 'POST', body: JSON.stringify({ code, lines: lines() }) });
+    VOUCHERS = [{ code: clean(v.code), type: 'fixed', value: v.discount, minSpend: 0 }];
+    state.checkout.voucherCode = VOUCHERS[0].code;
+    closeVoucherModal();
+    renderApp();
+  } catch (e) { showToast(e.message); }
+};
+
+function applyManualVoucher() { selectVoucher(document.getElementById('manual-voucher-input').value.trim()); }
+
+function handleWaBlur() {};
+
+async function submitOrder() {
+  const c = state.checkout, d = c.selectedDestination;
+  const { selectedCourier, hasUpcycledDenim } = getCartDetails();
+  const phone = c.whatsapp.replace(/\D/g, '').replace(/^62/, '0');
+  const send = c.deliveryMethod === 'kirim';
+  if (c.name.trim().length < 3) return showToast('Mohon isi nama penerima');
+  if (!/^08\d{8,12}$/.test(phone)) return showToast('Nomor WhatsApp harus diawali 08');
+  if (send && !d) return showToast('Pilih kecamatan / kelurahan tujuan');
+  if (send && c.addressDetail.trim().length < 8) return showToast('Lengkapi detail alamat');
+  if (send && !d.manual && !selectedCourier) return showToast('Pilih layanan pengiriman');
+  if (send && !/^\d{5}$/.test(d.postal)) return showToast('Kode pos tujuan tidak tersedia, pilih wilayah lain');
+  if (hasUpcycledDenim && !c.denimConfirmed) return showToast('Centang konfirmasi produk Upcycled Denim');
+  const form = {
+    name: c.name.trim(), phone, delivery: c.deliveryMethod, voucher: c.voucherCode,
+    address: send ? c.addressDetail.trim() : '', city: send ? d.label.slice(0, 100) : '', postal: send ? d.postal : '',
+  };
+  if (send && selectedCourier) Object.assign(form, { shipping_destination_id: d.id, shipping_courier: selectedCourier.courier, shipping_service: selectedCourier.service });
+  try {
+    const order = await API.createOrder(form, lines());
+    state.cart = [];
+    updateNavBadge();
+    PRODUCTS = API.getProducts().map(mapProduct);
+    showOrder(order);
+    state.activeOrderCode = order.code;
+    navigateTo('created');
+  } catch (e) { showToast(e.message); }
+};
+
+function showOrder(o) {
+  const send = o.delivery === 'kirim';
+  const map = { menunggu_ongkir: 'menunggu_pembayaran', menunggu_bayar: 'menunggu_pembayaran', siap_ambil: 'dikirim' };
+  state.orders = [{
+    code: clean(o.code), status: map[o.status] || o.status, statusText: clean(o.status),
+    customerName: clean(o.name), whatsapp: clean(o.phone), note: '',
+    destination: send ? clean(o.city) : 'Ambil di toko', addressDetail: send ? clean(o.address) : STORE_ADDRESS,
+    courierName: send ? clean(o.shippingCourier ? o.shippingCourier.toUpperCase() + ' ' + o.shippingService : 'Ditetapkan admin') : 'AMBIL DI TOKO',
+    courierDesc: '', resi: clean(o.trackingNumber || o.resi), shippingCost: Number(o.shippingFee) || 0, discount: Number(o.discount) || 0,
+    items: o.items.map((i) => ({ name: clean(i.productName), variant: clean([i.color, i.size].filter(Boolean).join(' · ')), qty: i.qty, price: i.unitPrice })),
+  }];
+  state.trackingSearchCode = o.code;
+  state.trackingSearchWa = o.phone;
+}
+
+async function lookup() {
+  const order = await API.lookupOrder(state.trackingSearchCode.trim(), state.trackingSearchWa.trim());
+  if (order) sessionStorage.setItem('saeve-track', JSON.stringify({ code: order.code, phone: order.phone }));
+  if (order) showOrder(order);
+  else { state.orders = []; showToast('Pesanan tidak ditemukan. Periksa kode dan nomor WhatsApp.'); }
+  renderApp();
+}
+
+function downloadCatalogPdf() { location.href = '/saeve/SAEVE-Catalog-2026.pdf'; };
+
+window.addEventListener('DOMContentLoaded', async () => {
+  try {
+    await API.load();
+  } catch (e) {
+    document.getElementById('app-root').innerHTML = '<p class="text-center py-16">Gagal memuat produk.</p>';
     return;
   }
-  pdfRendering = true;
-
-  try {
-    const page = await pdfDoc.getPage(pdfPage);
-    const base = page.getViewport({ scale: 1 });
-    const bounds = pdfBounds();
-    const fit = Math.min(bounds.w / base.width, bounds.h / base.height);
-    const cssW = base.width * fit;
-    const cssH = base.height * fit;
-    const wrap = canvas.parentNode;
-
-    // Ingat titik tengah yang sedang dilihat supaya zoom terasa natural
-    const oldW = canvas.clientWidth;
-    const oldH = canvas.clientHeight;
-    const cx = oldW ? (wrap.scrollLeft + wrap.clientWidth / 2) / oldW : 0.5;
-    const cy = oldH ? (wrap.scrollTop + wrap.clientHeight / 2) / oldH : 0.5;
-
-    // Bingkai selalu seukuran satu halaman utuh
-    wrap.style.width = cssW + 'px';
-    wrap.style.height = cssH + 'px';
-    canvas.style.width = cssW * pdfZoom + 'px';
-    canvas.style.height = cssH * pdfZoom + 'px';
-
-    // Resolusi canvas mengikuti zoom supaya tetap tajam
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const scale = Math.min(fit * pdfZoom * ratio, 4096 / base.width);
-    const viewport = page.getViewport({ scale });
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-
-    if (pdfResetScroll) {
-      wrap.scrollLeft = 0;
-      wrap.scrollTop = 0;
-      pdfResetScroll = false;
-    } else {
-      wrap.scrollLeft = cx * canvas.clientWidth - wrap.clientWidth / 2;
-      wrap.scrollTop = cy * canvas.clientHeight - wrap.clientHeight / 2;
-    }
-
-    wrap.classList.toggle('zoomed', pdfZoom > 1);
-    $('#pgn').textContent = 'Hal. ' + pdfPage + ' / ' + pdfDoc.numPages;
-    $('#zm').textContent = Math.round(pdfZoom * 100) + '%';
-  } catch (error) {
-    /* gagal render satu halaman: abaikan, pengguna bisa coba lagi */
+  PRODUCTS = API.getProducts().map(mapProduct);
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(CART)) || []; } catch (e) {}
+  state.cart = saved.filter((c) => PRODUCTS.some((p) => p.id === c.productId && p.variants.some((v) => v.id === c.variantId)));
+  Object.assign(state, { orders: [], quickTrackInput: '', trackingSearchCode: '', trackingSearchWa: '', activeOrderCode: '' });
+  state.checkout.selectedDestination = null;
+  if (localStorage.getItem('saeve-theme') === 'dark') toggleTheme();
+  if (!restoreView()) {
+    updateNavHighlight();
+    renderApp();
   }
-
-  pdfRendering = false;
-  if (pdfRenderAgain) {
-    pdfRenderAgain = false;
-    renderPdfPage();
-  }
-}
-
-function pdfGo(delta) {
-  if (!pdfDoc) return;
-  const next = Math.min(pdfDoc.numPages, Math.max(1, pdfPage + delta));
-  if (next === pdfPage) return;
-  pdfPage = next;
-  pdfResetScroll = true;
-  renderPdfPage();
-}
-
-/* Dipasang sekali saja: resize, layar penuh, geser, scroll, dan keyboard */
-function initPdfEvents() {
-  if (pdfEventsReady) return;
-  pdfEventsReady = true;
-
-  let resizeTimer;
-  addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(renderPdfPage, 150);
-  });
-  document.addEventListener('fullscreenchange', () => {
-    pdfZoom = 1;
-    pdfResetScroll = true;
-    renderPdfPage();
-  });
-
-  // Layar penuh + zoom 100%: scroll/swipe = pindah halaman
-  let wheelLock = false;
-  document.addEventListener('wheel', (event) => {
-    if (!pdfIsFullscreen() || pdfZoom > 1) return;
-    event.preventDefault();
-    if (wheelLock || Math.abs(event.deltaY) < 10) return;
-    wheelLock = true;
-    setTimeout(() => (wheelLock = false), 450);
-    pdfGo(event.deltaY > 0 ? 1 : -1);
-  }, { passive: false });
-
-  let touchY = null;
-  document.addEventListener('touchstart', (event) => {
-    touchY = event.touches[0].clientY;
-  }, { passive: true });
-  document.addEventListener('touchend', (event) => {
-    if (touchY === null) return;
-    const diff = touchY - event.changedTouches[0].clientY;
-    touchY = null;
-    if (!pdfIsFullscreen() || pdfZoom > 1 || Math.abs(diff) < 60) return;
-    pdfGo(diff > 0 ? 1 : -1);
-  }, { passive: true });
-
-  // Panah keyboard
-  document.addEventListener('keydown', (event) => {
-    if (!$('#pdf') || event.target.closest('input, select, textarea')) return;
-    if (event.key === 'ArrowRight' || event.key === 'PageDown') pdfGo(1);
-    if (event.key === 'ArrowLeft' || event.key === 'PageUp') pdfGo(-1);
-  });
-
-  let drag = null;
-  document.addEventListener('pointerdown', (event) => {
-    const wrap = event.target.closest('.pwrap');
-    if (!wrap || event.pointerType !== 'mouse' || pdfZoom <= 1) return;
-    drag = { wrap, x: event.clientX, y: event.clientY, left: wrap.scrollLeft, top: wrap.scrollTop };
-    wrap.classList.add('dragging');
-    event.preventDefault();
-  });
-  document.addEventListener('pointermove', (event) => {
-    if (!drag) return;
-    drag.wrap.scrollLeft = drag.left - (event.clientX - drag.x);
-    drag.wrap.scrollTop = drag.top - (event.clientY - drag.y);
-  });
-  const endDrag = () => {
-    if (drag) drag.wrap.classList.remove('dragging');
-    drag = null;
-  };
-  document.addEventListener('pointerup', endDrag);
-  document.addEventListener('pointercancel', endDrag);
-}
-
-async function initPdf() {
-  const box = $('#pbox');
-  initPdfEvents();
-
-  $('#pprev').onclick = () => pdfGo(-1);
-  $('#pnext').onclick = () => pdfGo(1);
-  $('#pzo').onclick = () => {
-    pdfZoom = Math.max(PDF_MIN_ZOOM, pdfZoom - PDF_ZOOM_STEP);
-    renderPdfPage();
-  };
-  $('#pzi').onclick = () => {
-    pdfZoom = Math.min(PDF_MAX_ZOOM, pdfZoom + PDF_ZOOM_STEP);
-    renderPdfPage();
-  };
-  $('#pfs').onclick = () => {
-    const viewer = $('#viewer');
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (viewer.requestFullscreen) viewer.requestFullscreen();
-  };
-
-  try {
-    if (!pdfDoc) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
-      pdfDoc = await pdfjsLib.getDocument(CATALOG_PDF_URL).promise;
-    }
-    renderPdfPage();
-  } catch (error) {
-    box.innerHTML = '<p class="sub center">Pratinjau katalog tidak tersedia. Gunakan tombol unduh.</p>';
-  }
-}
-
-
-/* ===== Mulai ===== */
-
-addEventListener('hashchange', route);
-
-// Menu Gallery & Kontak: scroll ke section (pindah ke beranda dulu kalau sedang di halaman lain)
-document.addEventListener('click', (event) => {
-  // Tombol ORDERS (pojok kanan bawah) membuka panel keranjang
-  if (event.target.closest('#fab')) {
-    event.preventDefault();
-    openCart();
-    return;
-  }
-
-  const link = event.target.closest('[data-goto]');
-  if (!link) return;
-  event.preventDefault();
-
-  const target = document.getElementById(link.dataset.goto);
-  if (target) {
-    target.scrollIntoView({ behavior: 'smooth' });
-  } else {
-    pendingScroll = link.dataset.goto;
-    location.hash = '#/';
-  }
+  if (PRODUCTS.length) startHeroAutoSlide();
 });
 
-saveCart();
-route();
+let modalPress = null;
+document.addEventListener('pointerdown', (event) => { modalPress = event.target; });
+document.addEventListener('click', (event) => {
+  const el = event.target;
+  if (el !== modalPress || !el.id?.endsWith('-modal')) return;
+  el.classList.add('hidden');
+  el.classList.remove('flex');
+});
+
+const baseSizeGuide = openSizeGuide;
+openSizeGuide = function () {
+  baseSizeGuide();
+  const row = (label, values) => `<tr><th class="badge-oat p-1 text-left">${label}</th>${values.map((v) => `<td class="surface-elevated p-1 text-center">${v}</td>`).join('')}</tr>`;
+  document.querySelector('#size-guide-modal > div').innerHTML = `
+    <div class="flex justify-between items-center"><h3 class="font-brand text-2xl font-semibold">Cara Mengukur Cincin</h3><button onclick="closeSizeGuide()">✕</button></div>
+    <ol class="text-xs space-y-1" style="list-style:decimal;padding-left:18px">
+      <li>Lilitkan benang atau potongan kertas di jari yang akan dipakai.</li>
+      <li>Rapatkan hingga pas, jangan terlalu ketat.</li>
+      <li>Tandai titik pertemuan ujungnya dengan pulpen.</li>
+      <li>Luruskan, ukur dengan penggaris (mm), lalu cocokkan dengan baris Keliling.</li>
+    </ol>
+    <p class="text-[11px] text-right">*dalam milimeter (mm)</p>
+    <div style="overflow-x:auto"><table class="text-[11px]" style="width:100%">
+      ${row('Size', [4, 5, 6, 7, 8, 9, 10, 11, 12, 13])}
+      ${row('Diameter', ['14,8', '15,7', '16,5', '17,4', '18,2', '18,9', '19,8', '20,7', '21,5', '22,3'])}
+      ${row('Keliling', ['46,4', '49', '51,8', '54', '56,5', '59', '61,6', '64,1', '66,6', '69,1'])}
+    </table></div>
+    <p class="text-[11px]">*ukuran dapat sedikit berbeda karena handmade</p>`;
+};
+
+function formatDescription(product) {
+  const titles = ['Metal Type', 'Bracelet Size', 'Extender Size', 'A Note on Upcycled Denim', 'Details', 'Size', 'What fits inside'];
+  if (!/bag/i.test(product.category)) return `<span style="white-space:pre-line;display:block">${product.description}</span>`;
+  const blocks = [['About', []]];
+  product.description.split('\n').forEach((line) => {
+    const title = titles.find((t) => line.startsWith(t + ':'));
+    if (!title) return blocks[blocks.length - 1][1].push(line);
+    blocks.push([title, [line.slice(title.length + 1).trim()].filter(Boolean)]);
+  });
+  return blocks.filter(([, lines]) => lines.join('').trim()).map(([title, lines]) =>
+    `<span style="display:block;margin-bottom:14px"><strong style="display:block;margin-bottom:4px;color:var(--text-primary)">${title}</strong><span style="white-space:pre-line">${lines.join('\n')}</span></span>`).join('');
+}
+
+function shortText(product) {
+  const first = String(product.description || '').split('\n')[0];
+  return first.length > 90 ? first.slice(0, 90).trim() + '…' : first;
+}
+
+async function confirmReceived() {
+  if (!confirm('Pesanan sudah kamu terima dengan baik?')) return;
+  try {
+    await apiRequest('/orders/complete', { method: 'POST', body: JSON.stringify({ code: state.trackingSearchCode.trim(), phone: state.trackingSearchWa.trim() }) });
+    showToast('Terima kasih! Pesanan selesai.');
+    await lookup();
+  } catch (e) { showToast(e.message); }
+}
+
+const baseNavigate = navigateTo;
+navigateTo = function (...args) {
+  sessionStorage.setItem('saeve-view', JSON.stringify(args));
+  baseNavigate(...args);
+};
+function restoreView() {
+  try {
+    const view = JSON.parse(sessionStorage.getItem('saeve-view'));
+    if (!view || view[0] === 'created') return false;
+    const track = view[0] === 'tracking' && JSON.parse(sessionStorage.getItem('saeve-track'));
+    if (track) Object.assign(state, { trackingSearchCode: track.code, trackingSearchWa: track.phone });
+    navigateTo(...view);
+    if (track) lookup();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function voucherCard(v) {
+  const cat = { gelang: 'Gelang', cincin: 'Cincin', bagcharm: 'Bag Charm' }[v.category];
+  const terms = [
+    `Potongan ${v.type === 'persen' ? v.value + '%' : formatRupiah(v.value)} untuk ${cat ? 'produk ' + cat : 'semua produk'}.`,
+    v.minSpend ? `Minimal belanja ${formatRupiah(v.minSpend)}${cat ? ' (khusus ' + cat + ')' : ''}.` : 'Tanpa minimal belanja.',
+    v.endsAt ? `Berlaku sampai ${new Date(v.endsAt).toLocaleDateString('id-ID', { dateStyle: 'long' })}.` : 'Tanpa batas waktu.',
+    v.remaining == null ? '' : `Sisa kuota ${v.remaining}.`,
+    v.productIds && v.productIds.length ? 'Khusus series: ' + v.productIds.map((id) => (PRODUCTS.find((p) => p.id === String(id)) || {}).name).filter(Boolean).join(', ') + '.' : '',
+    'Tidak memotong ongkos kirim. Satu voucher per pesanan.',
+  ].filter(Boolean);
+  const usable = v.eligible !== false && v.discount > 0;
+  return `<div class="surface-elevated rounded-xl p-3 space-y-2 text-xs">
+    <div class="flex justify-between gap-3"><div><b>${escapeHtml(v.code)}</b><div>${usable ? 'Hemat ' + formatRupiah(v.discount) : escapeHtml(v.reason || 'Belum berlaku untuk isi keranjang ini')}</div></div>
+    <button onclick="selectVoucher('${clean(v.code)}')" ${usable ? '' : 'disabled'} class="btn-primary px-3 py-2 rounded-lg">Gunakan</button></div>
+    <ul style="list-style:disc;padding-left:16px;color:var(--text-secondary)">${terms.map((t) => `<li>${t}</li>`).join('')}</ul></div>`;
+}
+openVoucherModal = async function () {
+  const list = document.getElementById('voucher-list');
+  list.innerHTML = 'Memuat…';
+  document.getElementById('voucher-modal').classList.replace('hidden', 'flex');
+  try {
+    const items = await apiRequest('/vouchers/available', { method: 'POST', body: JSON.stringify({ lines: lines() }) });
+    list.innerHTML = items.map(voucherCard).join('') || 'Belum ada voucher.';
+  } catch (e) { list.textContent = e.message; }
+};
+applyManualVoucher = async function () {
+  const code = document.getElementById('manual-voucher-input').value.trim();
+  if (!code) return;
+  try {
+    const v = await apiRequest('/vouchers/check', { method: 'POST', body: JSON.stringify({ code, lines: lines() }) });
+    document.getElementById('voucher-list').innerHTML = voucherCard(v);
+  } catch (e) { showToast(e.message); }
+};
+
+let HERO = { cards: [], promos: [] };
+let HERO_ONE = null;
+function heroPick() { return HERO_ONE || PRODUCTS[0]; }
+function heroItems() {
+  const cards = (HERO.cards || []).map((id) => PRODUCTS.find((p) => p.id === String(id))).filter(Boolean).map((product) => ({ type: 'card', product }));
+  const series = [];
+  (HERO.promos || []).filter((p) => p.productIds && p.productIds.length).forEach((p) => p.productIds.forEach((id) => {
+    const product = PRODUCTS.find((x) => x.id === String(id));
+    if (product && !series.some((s) => s.product === product)) series.push({ type: 'card', product, badge: `Diskon ${p.type === 'persen' ? p.value + '%' : formatRupiah(p.value)} · ${clean(p.code)}` });
+  }));
+  const plain = (HERO.promos || []).filter((p) => !(p.productIds && p.productIds.length));
+  return [...cards, ...series, ...(plain.length ? [{ type: 'promo' }] : [])];
+}
+const heroCount = () => heroItems().length;
+const baseHero = renderHeroShowcaseSlide;
+renderHeroShowcaseSlide = function () {
+  const items = heroItems();
+  if (!items.length) return '';
+  const item = items[state.heroSlide % items.length], saved = state.heroSlide;
+  try {
+    HERO_ONE = item.product || null;
+    state.heroSlide = item.type === 'promo' ? 2 : 1;
+    const html = baseHero();
+    return item.badge ? html.replace('badge-oat">Sorotan</span>', `badge-oat">${item.badge}</span>`) : html;
+  } finally {
+    state.heroSlide = saved;
+    HERO_ONE = null;
+  }
+};
+const plainPromos = () => (HERO.promos || []).filter((p) => !(p.productIds && p.productIds.length));
+const heroPromo = {
+  title: () => plainPromos().length ? plainPromos().map((p) => (p.type === 'persen' ? p.value + '%' : formatRupiah(p.value))).join(' & ') + ' OFF' : 'Cek Voucher di Checkout',
+  text: () => plainPromos().map((p) => `${clean(p.code)}: min. belanja ${formatRupiah(p.minSpend)}`).join(' · ') || 'Voucher yang sedang berlaku bisa dipilih saat checkout.',
+};
+window.addEventListener('load', async () => {
+  try {
+    HERO = await apiRequest('/hero');
+    if (state.view === 'home' && PRODUCTS.length) renderApp();
+  } catch (e) { /* hero memakai bawaan */ }
+});
+
+(() => {
+  try {
+    const view = JSON.parse(sessionStorage.getItem('saeve-view'));
+    if (view && view[0] !== 'created') state.view = view[0];
+  } catch (e) { /* mulai dari Home */ }
+  updateNavHighlight();
+  document.getElementById('nav-cart-badge').style.display = 'none';
+  document.getElementById('app-root').innerHTML = '<p style="min-height:80vh;display:grid;place-items:center;font-size:13px;opacity:.6">Memuat…</p>';
+})();
+
+const baseToggleSearch = toggleTopSearch;
+toggleTopSearch = function () {
+  const bar = document.getElementById('top-search-bar');
+  const wasOpen = bar && !bar.classList.contains('hidden');
+  baseToggleSearch();
+  if (wasOpen && typeof clearSearch === 'function') clearSearch();
+};

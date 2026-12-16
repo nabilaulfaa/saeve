@@ -65,7 +65,7 @@ class StaffController extends Controller
             'name' => $o->customer_name, 'phone' => $o->phone, 'delivery' => $o->delivery_method,
             'address' => $o->address, 'city' => $o->city, 'postal' => $o->postal_code,
             'subtotal' => $o->subtotal, 'shippingFee' => $o->shipping_fee, 'total' => $o->total,
-            'discount' => (int) $o->discount, 'voucher' => $o->voucher_code,
+            'discount' => (int) $o->discount, 'voucher' => $o->voucher_code, 'trackingNumber' => $o->tracking_number,
             'shippingCourier' => $o->shipping_courier, 'shippingService' => $o->shipping_service,
             'shippingEtd' => $o->shipping_etd,
             'shippingEstimate' => $o->shipping_estimate === null ? null : (int) $o->shipping_estimate,
@@ -93,19 +93,21 @@ class StaffController extends Controller
         $p->loadMissing(['variants', 'photos']);
 
         return [
-            'id' => $p->id, 'name' => $p->name, 'category' => $p->category, 'price' => $p->price,
+            'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'category' => $p->category, 'price' => $p->price,
             'weight' => (int) $p->weight, 'material' => $p->material, 'description' => $p->description,
             'swatch' => $p->swatch,
             'photos' => $p->photos->map(fn ($photo) => [
                 'id' => $photo->id,
                 'color' => $photo->color,
+                'position' => $photo->position,
+                'label' => $photo->label,
                 'url' => Storage::disk('public')->url($photo->path),
             ])->values(),
             'variants' => $p->variants->map(function ($v) use ($p) {
                 $photo = $p->photos->first(fn ($ph) => $this->sameColor($ph->color, $v->color));
 
                 return [
-                    'id' => $v->id, 'color' => $v->color, 'size' => $v->size, 'stock' => $v->stock,
+                    'id' => $v->id, 'sku' => $v->sku, 'color' => $v->color, 'size' => $v->size, 'stock' => $v->stock,
                     'photo' => $photo ? ['id' => $photo->id, 'url' => Storage::disk('public')->url($photo->path)] : null,
                 ];
             })->values(),
@@ -164,6 +166,16 @@ class StaffController extends Controller
             ]);
             return $this->oj($o->fresh('items'));
         });
+    }
+
+    /* Nomor resi kurir, hanya untuk pesanan yang dikirim. Kosong = hapus resi. */
+    public function resi(Request $r, Order $order)
+    {
+        $d = $r->validate(['resi' => 'nullable|string|max:60']);
+        if ($order->delivery_method !== 'kirim') $this->fail('Pesanan ini diambil di toko, tidak memakai resi.');
+        $order->update(['tracking_number' => $d['resi'] ?? null]);
+
+        return ['ok' => true];
     }
 
     public function verify(Order $order)
@@ -249,14 +261,16 @@ class StaffController extends Controller
             'price' => 'required|integer|min:0|max:100000000',
             'weight' => 'required|integer|min:1|max:100000', // gram, untuk hitung ongkir
             'material' => 'nullable|string|max:200',
-            'description' => 'nullable|string|max:1000',
+            'description' => 'nullable|string|max:3000',
+            'sku' => 'nullable|string|max:30',
             'swatch' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'variants' => 'required|array|min:1|max:50',
+            'variants' => 'required|array|min:1|max:200',
             'variants.*.id' => 'nullable|integer',
+            'variants.*.sku' => 'nullable|string|max:30',
             'variants.*.color' => 'required|string|max:60',
             'variants.*.size' => 'nullable|string|max:30',
             'variants.*.stock' => 'required|integer|min:0|max:9999',
-            'deleted_variants' => 'nullable|array|max:50',
+            'deleted_variants' => 'nullable|array|max:200',
             'deleted_variants.*' => 'integer',
         ];
     }
@@ -283,10 +297,12 @@ class StaffController extends Controller
                 'material' => $d['material'] ?? '',
                 'description' => $d['description'] ?? '',
                 'swatch' => $d['swatch'] ?? '#e8dfd0',
+                'sku' => $d['sku'] ?? null,
             ]);
 
             foreach ($d['variants'] as $v) {
                 $product->variants()->create([
+                    'sku' => $v['sku'] ?? null,
                     'color' => trim($v['color']),
                     'size' => ($v['size'] ?? null) !== null && trim($v['size']) !== '' ? trim($v['size']) : null,
                     'stock' => $v['stock'],
@@ -353,11 +369,13 @@ class StaffController extends Controller
             // Field opsional hanya diubah kalau dikirim (kolom material tidak boleh null)
             if ($r->has('material')) $fields['material'] = $d['material'] ?? '';
             if ($r->has('description')) $fields['description'] = $d['description'] ?? '';
+            if ($r->has('sku')) $fields['sku'] = $d['sku'] ?? null;
             if ($r->has('swatch') && !empty($d['swatch'])) $fields['swatch'] = $d['swatch'];
             $p->update($fields);
 
             foreach ($d['variants'] as $v) {
                 $values = [
+                    'sku' => $v['sku'] ?? null,
                     'color' => trim($v['color']),
                     'size' => ($v['size'] ?? null) !== null && trim($v['size']) !== '' ? trim($v['size']) : null,
                     'stock' => $v['stock'],
@@ -507,6 +525,46 @@ class StaffController extends Controller
         return $result;
     }
 
+    /* Foto per slot: warna kosong + slot 0 = cover produk; warna + slot 1..3 = foto varian. Slot yang sama diganti. */
+    public function uploadSlotPhoto(Request $r, Product $product)
+    {
+        $d = $r->validate([
+            'photo' => 'required|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'color' => 'nullable|string|max:50',
+            'slot' => 'required|integer|min:0|max:30',
+            'label' => 'nullable|string|max:40',
+        ]);
+        $color = trim((string) ($d['color'] ?? ''));
+
+        return DB::transaction(function () use ($r, $product, $d, $color) {
+            $p = Product::with('photos')->lockForUpdate()->findOrFail($product->id);
+            // Cover hanya satu: semua foto umum lama ikut dibersihkan. sameColor() tidak cocok untuk warna kosong.
+            $old = $p->photos->filter(fn ($ph) => $color === ''
+                ? trim((string) $ph->color) === ''
+                : (int) $ph->position === (int) $d['slot'] && $this->sameColor($ph->color, $color));
+            $p->photos()->create([
+                'path' => $r->file('photo')->store('products', 'public'),
+                'color' => $color === '' ? null : $color,
+                'label' => trim((string) ($d['label'] ?? '')) ?: null,
+                'position' => $d['slot'],
+            ]);
+            foreach ($old as $ph) {
+                Storage::disk('public')->delete($ph->path);
+                $ph->delete();
+            }
+
+            return $this->pj($p->fresh(['variants', 'photos']));
+        });
+    }
+
+    public function relabelPhoto(Request $r, ProductPhoto $photo)
+    {
+        $d = $r->validate(['label' => 'nullable|string|max:40']);
+        $photo->update(['label' => trim((string) ($d['label'] ?? '')) ?: null]);
+
+        return ['ok' => true];
+    }
+
     public function deletePhoto(ProductPhoto $photo)
     {
         $productId = $photo->product_id;
@@ -525,7 +583,7 @@ class StaffController extends Controller
     {
         return [
             'id' => $v->id, 'code' => $v->code, 'type' => $v->type, 'value' => $v->value,
-            'minSpend' => $v->min_spend, 'channel' => $v->channel,
+            'minSpend' => $v->min_spend, 'channel' => $v->channel, 'category' => $v->category, 'productIds' => $v->product_ids ?? [],
             'startsAt' => $v->starts_at?->format('Y-m-d'), 'endsAt' => $v->ends_at?->format('Y-m-d'),
             'usageLimit' => $v->usage_limit, 'used' => $v->used_count,
             'active' => (bool) $v->is_active, 'public' => (bool) $v->is_public, 'state' => $v->state(),
@@ -542,6 +600,9 @@ class StaffController extends Controller
             'value' => 'required|integer|min:1|max:100000000',
             'min_spend' => 'nullable|integer|min:0|max:100000000',
             'channel' => 'required|in:semua,online,offline',
+            'category' => 'nullable|in:gelang,cincin,bagcharm',
+            'product_ids' => 'nullable|array|max:100',
+            'product_ids.*' => 'integer',
             'starts_at' => 'nullable|date',
             'ends_at' => 'nullable|date|after_or_equal:starts_at',
             'usage_limit' => 'nullable|integer|min:1|max:1000000',
@@ -558,6 +619,7 @@ class StaffController extends Controller
             $this->fail('Batas pemakaian tidak boleh kurang dari pemakaian saat ini (' . $current->used_count . ').');
         }
 
+        $d['product_ids'] = ($d['category'] ?? null) ? array_values($d['product_ids'] ?? []) ?: null : null;
         $d['min_spend'] = $d['min_spend'] ?? 0;
         $d['usage_limit'] = $d['usage_limit'] ?? null;
         $d['starts_at'] = $d['starts_at'] ?? null;
@@ -569,6 +631,23 @@ class StaffController extends Controller
     public function vouchers()
     {
         return Voucher::orderByDesc('id')->get()->map(fn ($v) => $this->vj($v))->values();
+    }
+
+    /* Voucher yang bisa dipakai kasir (kanal offline / semua, tanpa batas kategori) */
+    public function posVouchers()
+    {
+        return Voucher::where('is_active', true)->get()
+            ->filter(fn ($v) => $v->unusable('pos') === null)
+            ->map(fn ($v) => ['code' => $v->code, 'type' => $v->type, 'value' => $v->value, 'minSpend' => $v->min_spend, 'endsAt' => $v->ends_at?->format('Y-m-d'), 'remaining' => $v->usage_limit === null ? null : max(0, $v->usage_limit - $v->used_count)])->values();
+    }
+
+    /* Kartu hero dan promo sorotan di beranda toko */
+    public function saveHero(Request $r)
+    {
+        $d = $r->validate(['cards' => 'present|array|max:3', 'cards.*' => 'integer', 'codes' => 'present|array|max:10', 'codes.*' => 'string|max:30']);
+        DB::table('settings')->updateOrInsert(['key' => 'hero'], ['value' => json_encode($d)]);
+
+        return ['ok' => true];
     }
 
     public function createVoucher(Request $r)
@@ -680,11 +759,30 @@ class StaffController extends Controller
         ];
     }
 
+    /* Riwayat shift: transaksi kasir yang sedang login, hari ini (WIB). */
+    public function posHistory(Request $r)
+    {
+        $start = now('Asia/Jakarta')->startOfDay()->setTimezone(config('app.timezone'));
+
+        return Order::with('items')
+            ->where('channel', 'pos')
+            ->where('cashier', $r->user()->name)
+            ->where('created_at', '>=', $start)
+            ->latest('id')
+            ->get()
+            ->map(fn ($o) => $this->oj($o, collect()))
+            ->values();
+    }
+
     public function pos(Request $r)
     {
         $d = $r->validate([
             'lines' => 'required|array|min:1',
-            'lines.*.variantId' => 'required|integer|exists:product_variants,id',
+            'lines.*.variantId' => 'nullable|integer|exists:product_variants,id',
+            // Item custom / jasa: tanpa variantId, nama dan harga diisi kasir
+            'lines.*.name' => 'required_without:lines.*.variantId|nullable|string|max:150',
+            'lines.*.price' => 'required_without:lines.*.variantId|nullable|integer|min:500|max:100000000',
+            'customer' => 'nullable|string|max:100',
             'lines.*.qty' => 'required|integer|min:1|max:99',
             'pay' => 'required|in:tunai,transfer',
             'cash' => 'nullable|integer|min:0',
@@ -695,6 +793,7 @@ class StaffController extends Controller
             // Gabungkan baris yang varian-nya sama
             $qty = [];
             foreach ($d['lines'] as $line) {
+                if (empty($line['variantId'])) continue;
                 $qty[$line['variantId']] = ($qty[$line['variantId']] ?? 0) + $line['qty'];
             }
 
@@ -711,6 +810,15 @@ class StaffController extends Controller
                 $items[] = [
                     'variant_id' => $v->id, 'product_name' => $v->product->name,
                     'color' => $v->color, 'size' => $v->size, 'qty' => $q, 'unit_price' => $v->product->price,
+                ];
+            }
+
+            foreach ($d['lines'] as $line) {
+                if (!empty($line['variantId'])) continue;
+                $subtotal += $line['price'] * $line['qty'];
+                $items[] = [
+                    'variant_id' => null, 'product_name' => $line['name'],
+                    'color' => '', 'size' => null, 'qty' => $line['qty'], 'unit_price' => $line['price'],
                 ];
             }
 
@@ -733,7 +841,7 @@ class StaffController extends Controller
 
             $o = Order::create([
                 'code' => Order::newCode('pos'), 'channel' => 'pos', 'status' => 'selesai',
-                'customer_name' => 'Pelanggan toko', 'phone' => '', 'delivery_method' => 'pickup',
+                'customer_name' => ($d['customer'] ?? null) ?: 'Pengunjung Studio', 'phone' => '', 'delivery_method' => 'pickup',
                 'subtotal' => $subtotal, 'total' => $total, 'payment_method' => $d['pay'],
                 'voucher_code' => $voucherCode, 'discount' => $discount,
                 'cash_received' => $cash, 'change_amount' => $cash === null ? null : $cash - $total,

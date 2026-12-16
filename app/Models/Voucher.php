@@ -11,6 +11,7 @@ class Voucher extends Model
         return [
             'is_active' => 'boolean',
             'is_public' => 'boolean',
+            'product_ids' => 'array',
             'starts_at' => 'date',
             'ends_at' => 'date',
         ];
@@ -50,6 +51,9 @@ class Voucher extends Model
                 default => 'Voucher tidak aktif.',
             };
         }
+
+        // Kasir menghitung potongan dari seluruh tagihan, jadi voucher per kategori hanya untuk website
+        if (($this->category || $this->product_ids) && $channel === 'pos') return 'Voucher untuk produk tertentu hanya berlaku di website.';
 
         $mapped = $channel === 'pos' ? 'offline' : $channel;
         if ($this->channel !== 'semua' && $this->channel !== $mapped) {
