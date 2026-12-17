@@ -253,7 +253,7 @@
             KETENTUAN PEMESANAN
           </h4>
           <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--text-secondary);">
-            Pembayaran manual lewat transfer. Ongkos kirim dihitung otomatis sesuai kurir dan alamat tujuan.
+            Pembayaran online tersedia melalui berbagai metode pembayaran. Ongkos kirim dihitung sesuai kurir dan alamat tujuan.
           </p>
         </div>
       </div>
@@ -268,6 +268,18 @@
   <!-- ========================================================================
        APPLICATION STATE & INTERACTIVE LOGIC
        ======================================================================== -->
+
+  @if(config('services.midtrans.is_production'))
+      <script
+          src="https://app.midtrans.com/snap/snap.js"
+          data-client-key="{{ config('services.midtrans.client_key') }}">
+      </script>
+  @else
+      <script
+          src="https://app.sandbox.midtrans.com/snap/snap.js"
+          data-client-key="{{ config('services.midtrans.client_key') }}">
+      </script>
+  @endif
 
   <script src="{{ asset('saeve/js/api.js') }}?v={{ filemtime(public_path('saeve/js/api.js')) }}"></script>
   <script src="{{ asset('saeve/js/app.js') }}?v={{ filemtime(public_path('saeve/js/app.js')) }}"></script>

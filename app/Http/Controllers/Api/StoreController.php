@@ -316,6 +316,8 @@ class StoreController extends Controller
                 'productName' => $i->product_name, 'color' => $i->color, 'size' => $i->size,
                 'qty' => $i->qty, 'unitPrice' => $i->unit_price,
             ])->values(),
+            'paymentStatus' => $o->payment_status,
+            'paymentVerified' => (bool) $o->payment_verified,
         ];
     }
 }

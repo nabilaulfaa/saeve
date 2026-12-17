@@ -90,6 +90,13 @@ const API = {
     }
   },
 
+    async createPayment(code, phone) {
+    return apiRequest('/orders/payment', {
+      method: 'POST',
+      body: JSON.stringify({ code, phone }),
+    });
+  },
+
   getOrder(code) {
     return savedOrders[code];
   },

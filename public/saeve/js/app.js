@@ -1377,6 +1377,11 @@ let VOUCHERS = [], DESTINATIONS = [], PRODUCTS = [];
 
     function renderOrderCreatedView() {
       const order = state.orders.find(o => o.code === state.activeOrderCode) || state.orders[0];
+      console.log('ORDER CREATED VIEW:', order);
+      console.log(
+        'KONDISI TOMBOL BAYAR:',
+        order?.statusText === 'menunggu_bayar' && !order?.paymentVerified
+      );
       return `
         <div class="max-w-2xl mx-auto px-4 pt-10 pb-16 space-y-6">
           <div class="surface-card rounded-3xl p-6 sm:p-8 text-center space-y-4">
@@ -1390,7 +1395,19 @@ let VOUCHERS = [], DESTINATIONS = [], PRODUCTS = [];
             <p class="text-xs sm:text-sm max-w-md mx-auto leading-relaxed" style="color: var(--text-secondary);">
               Terima kasih, <strong>${order.customerName}</strong>. Pesananmu sudah kami terima.</p>
 
-            <p class="text-xs">Hubungi admin untuk ongkir (bila belum dihitung) dan rekening transfer.</p>
+            <p class="text-xs" style="color: var(--text-secondary);">
+              ${order.statusText === 'menunggu_ongkir'
+                ? 'Pesanan menunggu penetapan ongkos kirim oleh admin.'
+                : 'Silakan lanjutkan pembayaran melalui metode pembayaran yang tersedia.'}
+            </p>
+
+            ${order.statusText === 'menunggu_bayar' && !order.paymentVerified ? `
+              <button
+                onclick="payOrder('${order.code}', '${order.whatsapp}')"
+                class="btn-primary w-full py-3 rounded-xl text-xs uppercase tracking-wider">
+                Bayar Sekarang
+              </button>
+            ` : ''}
             <div class="flex flex-col sm:flex-row gap-3 pt-2">
               <button onclick="navigateTo('tracking')" class="btn-primary flex-1 py-3 rounded-xl text-xs uppercase tracking-wider">
                 Lihat Status Pesanan
@@ -1806,11 +1823,105 @@ function applyManualVoucher() { selectVoucher(document.getElementById('manual-vo
 
 function handleWaBlur() {};
 
+
+
+async function payOrder(code, phone) {
+  try {
+    if (!window.snap) {
+      showToast('Halaman pembayaran belum berhasil dimuat. Silakan refresh.');
+      navigateTo('tracking');
+      return;
+    }
+
+    const payment = await API.createPayment(code, phone);
+
+    if (!payment.token) {
+      showToast('Token pembayaran tidak tersedia.');
+      navigateTo('tracking');
+      return;
+    }
+
+    window.snap.pay(payment.token, {
+      onSuccess: async function () {
+        showToast('Pembayaran berhasil. Memeriksa konfirmasi transaksi...');
+
+        let confirmed = false;
+
+        // Tunggu webhook Midtrans memperbarui database.
+        for (let attempt = 0; attempt < 10; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+
+          try {
+            const order = await API.lookupOrder(code, phone);
+
+            if (order) {
+              showOrder(order);
+
+                if (order.paymentVerified) {
+                showToast('Pembayaran berhasil dikonfirmasi!');
+
+                // Arahkan otomatis ke halaman Cek Status Pesanan.
+                state.trackingSearchCode = code;
+                state.trackingSearchWa = phone;
+                navigateTo('tracking');
+
+                return;
+              }
+            }
+          } catch (error) {
+            console.error('Gagal memeriksa status pembayaran:', error);
+          }
+        }
+
+        navigateTo('tracking');
+
+        if (confirmed) {
+          showToast('Pembayaran berhasil dikonfirmasi!');
+        } else {
+          showToast('Pembayaran diterima. Status sedang diperbarui.');
+        }
+      },
+
+      onPending: async function () {
+        try {
+          const order = await API.lookupOrder(code, phone);
+          if (order) showOrder(order);
+        } catch (error) {
+          console.error(error);
+        }
+
+        navigateTo('tracking');
+        showToast('Pembayaran belum selesai. Silakan cek status pesanan.');
+      },
+
+      onError: function () {
+        navigateTo('tracking');
+        showToast('Pembayaran gagal. Kamu masih bisa mencoba kembali.');
+      },
+
+      onClose: function () {
+        navigateTo('tracking');
+        showToast('Pembayaran ditutup. Pesanan tetap tersimpan dan bisa dibayar kembali.');
+      }
+    });
+
+  } catch (error) {
+    console.error('PAYMENT ERROR:', error);
+    navigateTo('tracking');
+    showToast(error.message || 'Gagal membuka pembayaran.');
+  }
+}
+
+
+
+
+
 async function submitOrder() {
   const c = state.checkout, d = c.selectedDestination;
   const { selectedCourier, hasUpcycledDenim } = getCartDetails();
   const phone = c.whatsapp.replace(/\D/g, '').replace(/^62/, '0');
   const send = c.deliveryMethod === 'kirim';
+
   if (c.name.trim().length < 3) return showToast('Mohon isi nama penerima');
   if (!/^08\d{8,12}$/.test(phone)) return showToast('Nomor WhatsApp harus diawali 08');
   if (send && !d) return showToast('Pilih kecamatan / kelurahan tujuan');
@@ -1818,21 +1929,55 @@ async function submitOrder() {
   if (send && !d.manual && !selectedCourier) return showToast('Pilih layanan pengiriman');
   if (send && !/^\d{5}$/.test(d.postal)) return showToast('Kode pos tujuan tidak tersedia, pilih wilayah lain');
   if (hasUpcycledDenim && !c.denimConfirmed) return showToast('Centang konfirmasi produk Upcycled Denim');
+
   const form = {
-    name: c.name.trim(), phone, delivery: c.deliveryMethod, voucher: c.voucherCode,
-    address: send ? c.addressDetail.trim() : '', city: send ? d.label.slice(0, 100) : '', postal: send ? d.postal : '',
+    name: c.name.trim(),
+    phone,
+    delivery: c.deliveryMethod,
+    voucher: c.voucherCode,
+    address: send ? c.addressDetail.trim() : '',
+    city: send ? d.label.slice(0, 100) : '',
+    postal: send ? d.postal : '',
   };
-  if (send && selectedCourier) Object.assign(form, { shipping_destination_id: d.id, shipping_courier: selectedCourier.courier, shipping_service: selectedCourier.service });
+
+  if (send && selectedCourier) {
+    Object.assign(form, {
+      shipping_destination_id: d.id,
+      shipping_courier: selectedCourier.courier,
+      shipping_service: selectedCourier.service
+    });
+  }
+
   try {
     const order = await API.createOrder(form, lines());
+
+    console.log('ORDER BERHASIL DIBUAT:', order);
+
     state.cart = [];
     updateNavBadge();
     PRODUCTS = API.getProducts().map(mapProduct);
+
     showOrder(order);
     state.activeOrderCode = order.code;
-    navigateTo('created');
-  } catch (e) { showToast(e.message); }
-};
+
+    // Simpan data pesanan untuk halaman Cek Status.
+    sessionStorage.setItem('saeve-track', JSON.stringify({
+      code: order.code,
+      phone: order.phone || phone
+    }));
+
+    // Langsung buka pembayaran Midtrans.
+    console.log('MEMBUKA MIDTRANS:', order.code);
+
+    await payOrder(order.code, order.phone || phone);
+
+  } catch (e) {
+    console.error('ERROR SUBMIT ORDER:', e);
+    showToast(e.message || 'Gagal membuat pesanan.');
+  }
+}
+
+
 
 function showOrder(o) {
   const send = o.delivery === 'kirim';
@@ -1844,6 +1989,9 @@ function showOrder(o) {
     courierName: send ? clean(o.shippingCourier ? o.shippingCourier.toUpperCase() + ' ' + o.shippingService : 'Ditetapkan admin') : 'AMBIL DI TOKO',
     courierDesc: '', resi: clean(o.trackingNumber || o.resi), shippingCost: Number(o.shippingFee) || 0, discount: Number(o.discount) || 0,
     items: o.items.map((i) => ({ name: clean(i.productName), variant: clean([i.color, i.size].filter(Boolean).join(' · ')), qty: i.qty, price: i.unitPrice })),
+    total: Number(o.total) || 0,
+    paymentStatus: clean(o.paymentStatus || ''),
+    paymentVerified: Boolean(o.paymentVerified),
   }];
   state.trackingSearchCode = o.code;
   state.trackingSearchWa = o.phone;

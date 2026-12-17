@@ -149,14 +149,42 @@ class StaffController extends Controller
 
     public function shipping(Request $r, Order $order)
     {
-        $d = $r->validate(['fee' => 'required|integer|min:0|max:10000000']);
+        $d = $r->validate([
+            'fee' => 'required|integer|min:0|max:10000000',
+        ]);
 
         return DB::transaction(function () use ($d, $order) {
-            $o = Order::with('items')->lockForUpdate()->findOrFail($order->id);
+            $o = Order::with('items')
+                ->lockForUpdate()
+                ->findOrFail($order->id);
 
-            if ($o->channel !== 'online' || $o->delivery_method !== 'kirim' || $o->payment_verified
-                || !in_array($o->status, ['menunggu_ongkir', 'menunggu_bayar'], true)) {
+            if (
+                $o->channel !== 'online' ||
+                $o->delivery_method !== 'kirim' ||
+                $o->payment_verified ||
+                !in_array($o->status, ['menunggu_ongkir', 'menunggu_bayar'], true)
+            ) {
                 $this->fail('Ongkos kirim tidak bisa diubah untuk pesanan ini.');
+            }
+
+            // Jangan ubah total jika transaksi Midtrans masih aktif.
+            $activePayment = in_array(
+                $o->payment_status,
+                ['pending', 'capture'],
+                true
+            );
+
+            $tokenWithoutFinalStatus = $o->snap_token &&
+                !in_array(
+                    $o->payment_status,
+                    ['expire', 'cancel', 'deny', 'failure'],
+                    true
+                );
+
+            if ($activePayment || $tokenWithoutFinalStatus) {
+                $this->fail(
+                    'Pembayaran Midtrans sudah dimulai. Selesaikan atau tunggu transaksi berakhir sebelum mengubah ongkir.'
+                );
             }
 
             $o->update([
@@ -164,9 +192,12 @@ class StaffController extends Controller
                 'total' => $o->subtotal - $o->discount + $d['fee'],
                 'status' => 'menunggu_bayar',
             ]);
+
             return $this->oj($o->fresh('items'));
         });
     }
+
+
 
     /* Nomor resi kurir, hanya untuk pesanan yang dikirim. Kosong = hapus resi. */
     public function resi(Request $r, Order $order)
@@ -180,24 +211,13 @@ class StaffController extends Controller
 
     public function verify(Order $order)
     {
-        return DB::transaction(function () use ($order) {
-            $o = Order::with('items')->lockForUpdate()->findOrFail($order->id);
+        $service = app(\App\Services\OrderPaymentService::class);
 
-            if ($o->payment_verified) $this->fail('Pembayaran sudah diverifikasi.');
-            if ($o->status === 'menunggu_ongkir') $this->fail('Tetapkan ongkos kirim dulu.');
-            if ($o->status !== 'menunggu_bayar') $this->fail('Status pesanan tidak sesuai.');
+        $updated = $service->confirm($order);
 
-            // Stok kurang -> pesanan ditandai tindak_lanjut, admin menambah stok lalu memproses
-            $ok = $this->deduct($o);
-            $o->update([
-                'payment_verified' => true,
-                'paid_at' => now(),
-                'stock_deducted' => $ok,
-                'status' => $ok ? 'diproses' : 'tindak_lanjut',
-            ]);
-            return $this->oj($o->fresh('items'));
-        });
+        return $this->oj($updated);
     }
+
 
     public function status(Request $r, Order $order)
     {
